@@ -8,8 +8,9 @@ report as it finishes, so a stop still leaves a record. A readiness probe runs f
 else runs and the reason (console error) is written.
 
 usage: python -X utf8 gates.py <tag> [urlA for abbench]   -> out/<tag>/gates.txt; exit 0 only if every gate passed"""
-import sys, os, subprocess, time, re, json
+import sys, os, signal, subprocess, time, re, json
 D = os.path.dirname(os.path.abspath(__file__)); os.chdir(D)
+CH = os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome")
 TAG = sys.argv[1]; A = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8772/_live.html"
 U = "http://localhost:8772/round2-threejs.html"; O = f"out/{TAG}"; os.makedirs(O, exist_ok=True)
 TOTAL = 15 * 60; T0 = time.time(); REP = open(f"{O}/gates.txt", "w", encoding="utf-8"); verdict = {}
@@ -19,18 +20,23 @@ def run(name, cmd, limit):
     left = TOTAL - (time.time() - T0)
     if left < 20: w(f"[{name}] SKIPPED: total limit {TOTAL}s reached"); verdict[name] = "timeout"; return None
     lim = min(limit, left); t = time.time()
-    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", start_new_session=(os.name != "nt"))
     try: out, _ = p.communicate(timeout=lim)
     except subprocess.TimeoutExpired:
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True); out = (p.communicate()[0] or "")
+        if os.name == "nt": subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            try: os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+        out = (p.communicate()[0] or "")
         w(f"[{name}] TIMEOUT after {lim:.0f}s (process tree killed); last output:", out[-600:]); verdict[name] = "timeout"; return None
     w(f"[{name}] exit {p.returncode} in {time.time() - t:.0f}s"); return out
 PY = [sys.executable, "-X", "utf8"]
 probe = r"""
-import sys
+import os, sys
 from playwright.sync_api import sync_playwright
+ch = os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome")
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="msedge"); pg = b.new_page(); m = []
+    b = p.chromium.launch(channel=ch); pg = b.new_page(); m = []
     pg.on('console', lambda x: x.type == 'error' and m.append(x.text[:300])); pg.on('pageerror', lambda e: m.append(str(e)[:300]))
     pg.goto(sys.argv[1], timeout=30000)
     try: pg.wait_for_function("window.__r2 && (__r2.ready || __r2.error)", timeout=60000); st = pg.evaluate("JSON.stringify({ready: __r2.ready, error: __r2.error})")
@@ -64,9 +70,10 @@ else:
         d = max(map(float, m.groups())); bm = max(map(float, mb.groups()))
         verdict["perf"] = "pass" if d <= .3 or bm <= 8 else f"fail (B-A max {d:+.2f}, B max median {bm:.2f})"
     o = run("mobbench", PY + ["mobbench.py", f"{O}/mob.txt", U, "3"], 240) or ""; w(o.strip()[-400:]); verdict["mobile"] = "pass" if "errors: []" in o else "fail"
+    o = run("walkbtn", PY + ["walkbtn.py", f"{O}/walkbtn", U], 240) or ""; w(o.strip()[-500:]); verdict["walkbtn"] = "pass" if "ALL PASS" in o else "fail"
     o = run("budget", PY + ["budget.py"], 60) or ""; w(o.strip()[-500:]); verdict["budget"] = "pass" if "verdict PASS" in o else "fail"
     o = run("pubfiles", PY + ["pubfiles.py", f"{O}/files.json", U], 240) or ""; w(o.strip()[-500:]); verdict["pubfiles"] = "pass" if "verdict PASS" in o else "fail"
 w(f"total {time.time() - T0:.0f}s"); w("VERDICT", json.dumps(verdict, ensure_ascii=False))
-KEYS = {"probe", "parity", "measure", "errs", "interact", "perf", "mobile", "budget", "pubfiles"}  # 9 gates (was len >= 10: could never pass)
+KEYS = {"probe", "parity", "measure", "errs", "interact", "perf", "mobile", "walkbtn", "budget", "pubfiles"}  # 10 gates (9 + #10 walkbtn)
 ok = set(verdict) == KEYS and all(v == "pass" for v in verdict.values())
 w("ALL GATES", "PASS" if ok else "NOT PASSED"); sys.exit(0 if ok else 1)

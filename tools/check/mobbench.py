@@ -2,12 +2,12 @@
 takes its phone path (PBR.tier '512'); on this PC's GPU, so it is a proxy for the phone path's cost, not a phone's frame time.
 Reports the tier the page chose, bytes fetched under assets/, and the walk bench (spawn grid/blinds/leaves, median of 120 frames) per round.
 usage: python -X utf8 mobbench.py <out.txt> [url] [rounds=3]"""
-import sys, time, statistics
+import os, sys, time, statistics
 from playwright.sync_api import sync_playwright
 out = sys.argv[1]; url = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8772/round2-threejs.html"; R = int(sys.argv[3]) if len(sys.argv) > 3 else 3
 log, errs, rows = [], [], []
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="msedge")
+    b = p.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     for r in range(R):
         ctx = b.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
         pg = ctx.new_page(); got = {}

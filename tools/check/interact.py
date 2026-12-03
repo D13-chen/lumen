@@ -81,7 +81,7 @@ def run(pg, kind, res):
     pg.evaluate("__r2.set({ints:{lamp:0,curtain:0,door:0,drawer:0,wdrawer:0,pendant:0,book:0,sideboard:0,blinds:0}})")
 res = []
 with sync_playwright() as p:
-    br = p.chromium.launch(channel="msedge")
+    br = p.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     run(br.new_page(viewport={"width": 1280, "height": 900}), "mouse", res)
     ctx = br.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
     run(ctx.new_page(), "touch", res)
