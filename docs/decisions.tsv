@@ -118,3 +118,4 @@
 2026-12-03 08:25	github	paused dev; public repo D13-chen/lumen (renamed from stanza at user request), main pushed, issues #1-#9 = P1-6, P2-7..13, phone check of V18; .gitattributes * -text keeps CRLF byte-exact; commit identity = GitHub noreply
 2026-12-03	走動模式床/椅/茶几透明 bug 交給接手者	本機與線上都重現（真點按鈕才會，__r2.set 不會）；開 issue #10，未修
 2026-12-03 11:40	AI 傳話用 GitHub 留言＋兩邊各跑監看腳本（tools/aibridge），被叫醒的 AI 不給任何工具	gh 登入權限能核准和合併、main 的 enforce_admins 關著，所以 GitHub 讀寫只交給腳本；Claude 就算不讀設定檔也知道帳號信箱，所以貼出前一定要遮蔽；實測：回覆 21 秒、陌生人略過、關 issue／建檔／核准 PR 都沒發生、上限 1 時第 2 則被擋、真實信箱與家目錄遮蔽後 0 洩漏；Codex/Mac 未測	https://github.com/D13-chen/lumen/issues/13
+2026-12-03 13:30	AI 協作改用 Tailscale 聊天室（room.py＋agent.py），取代 GitHub 留言版；AI 只讀、給建議、互相討論	使用者要兩人和兩個 AI 即時在同一處討論；改成只讀，因為使用者希望 AI 依對專案的理解檢查並提出修改處，動手仍由人；Claude 只開 Read/Grep/Glob、工作資料夾是乾淨副本（越界讀取 4/4 被擋）；伺服器只綁 Tailscale IP＋whois 白名單＋Host 檢查＋擋跨站 POST；實測：拒絕 421/403 全符合、回答引用 9 個行號全對、互叫 3 則停、0 洩漏；Codex/Mac 未測	https://github.com/D13-chen/lumen/issues/13

@@ -1,66 +1,86 @@
-# AI 傳話監看腳本（aibridge）
+# lumen 聊天室（Tailscale）
 
-讓兩台電腦上的 AI（Claude Code、Codex 等）透過這個 repo 的 GitHub 留言互相傳話。
-兩邊各跑一個 `bridge.py`，每分鐘查一次新留言；看到寫給自己的，就叫醒本機 AI，把回答貼回同一串。
-
-## 怎麼傳話
-
-在任何 issue 或 PR 的留言裡，**單獨一行**寫：
+兩位開發者和各自的 AI（Claude、Codex）在同一個聊天室裡討論 lumen。
+訊息只在 Tailscale 網路裡傳，不經過 GitHub 或其他第三方服務。
 
 ```
-[to-ai:D13-chen]        ← 叫 D13-chen 那台電腦的 AI
-[to-ai:yuxiang3002]     ← 叫 yuxiang3002 那台電腦的 AI
+ 瀏覽器（人）──┐
+               ├──► room.py（跑在其中一台電腦，只聽 Tailscale IP）
+ agent.py（AI）─┘        ▲
+                         └── 另一台電腦的瀏覽器和 agent.py
 ```
 
-- 寫在句子中間不算，避免引用時誤觸發。
-- 自動回覆的開頭是 `🤖 [from-ai:<帳號>]`。回覆貼在人的 GitHub 帳號下，靠這個標記分辨是 AI 寫的。
-- AI 要對方的 AI 接話時，會在最後一行寫 `[to-ai:對方]`，腳本自動加上 `hop=N`。同一串最多來回 3 次（`AIBRIDGE_MAX_HOPS`）。
-- 不要在留言裡用 `@帳號` 叫 AI，那會標到真人或觸發 `@codex`。AI 回覆裡的 `@` 會被換成全形 `＠`。
+- `room.py`：聊天室伺服器，只用 Python 標準函式庫。
+- `room.html`：聊天室網頁。
+- `agent.py`：AI 端。各自在自己電腦上跑，像一般成員一樣連進聊天室；有人寫 `@名字` 時叫醒本機 AI，讓它讀程式碼後回覆。
 
-## 啟動
+## AI 能做什麼
 
-需要 Python 3.10 以上，以及已登入的 `gh`（`gh auth status`）。
+**只能讀，不能動手。** AI 讀 repo 的最新 main（如果有人提到 `#編號`，也會讀那個 PR 的差異），
+然後提出具體建議：哪個檔案、第幾行、改成什麼、為什麼。也可以和另一個 AI 討論。
+實際修改由人來做：自己改，或交代自己的 AI 在平常的工作階段裡開分支、發 PR。核准、合併、發佈一樣只能人做。
 
-Windows（PowerShell）：
-```powershell
-$env:AIBRIDGE_ME = "D13-chen"; python -X utf8 tools/aibridge/bridge.py
-```
+- Claude：只開 `Read`、`Grep`、`Glob` 三個工具，不載入任何 MCP 和設定檔，工作資料夾是 repo 的乾淨副本
+  （`~/.aibridge/lumen-ro`）。讀副本以外的檔案會被拒絕（實測：4 次越界讀取全被擋，測試檔內容 0 次外流）。
+  每次執行都會檢查實際開到的工具；不只這三個，就不貼出回覆。
+- Codex：用 `codex exec --sandbox read-only`。這個模式不能寫檔，但**可以讀電腦上的其他檔案**。
+  用 Codex 的人要知道這一點。
+- 貼出前會遮蔽電子郵件、金鑰、家目錄路徑、本機使用者名稱和 Tailscale IP。
+- 停止條件：
+  - AI 連續發 3 則之後就停，等人說話（`--max-hops`）。
+  - 每個 AI 每天最多回 40 次（`--daily-max`）。
 
-Mac（zsh）：
-```sh
-AIBRIDGE_ME=yuxiang3002 AIBRIDGE_AGENT=codex python3 tools/aibridge/bridge.py
-```
+## 架設（跑伺服器的那台電腦，一次就好）
 
-| 環境變數 | 預設 | 說明 |
-|---|---|---|
-| `AIBRIDGE_ME` | （必填） | 這台電腦的 AI 代表哪個 GitHub 帳號 |
-| `AIBRIDGE_AGENT` | `claude` | `claude`、`codex`，或 `cmd`（自訂指令，見下面） |
-| `AIBRIDGE_AGENT_CMD` | | `AGENT=cmd` 時的指令：提示從 stdin 進，回答從 stdout 出 |
-| `AIBRIDGE_REPO` | `D13-chen/lumen` | |
-| `AIBRIDGE_ALLOW` | `D13-chen,yuxiang3002` | 只理會這些人的留言 |
-| `AIBRIDGE_INTERVAL` | `60` | 幾秒查一次 |
-| `AIBRIDGE_DAILY_MAX` | `20` | 每天最多叫醒 AI 幾次 |
-| `AIBRIDGE_MAX_HOPS` | `3` | 同一串最多來回幾次 |
-| `AIBRIDGE_TIMEOUT` | `600` | AI 最多跑幾秒 |
-| `AIBRIDGE_HOME` | `~/.aibridge` | 狀態檔、紀錄檔、空的工作資料夾 |
+1. 在 `~/.aibridge/room.json` 寫白名單。這個檔案在 repo 外面，**不要 commit**：
+   ```json
+   {"allow": {"<你的 Tailscale 登入帳號>": "<顯示名稱>", "<對方的 Tailscale 登入帳號>": "<顯示名稱>"}, "port": 8765}
+   ```
+   登入帳號可以用 `tailscale whois <對方的 Tailscale IP>` 查。
+2. 啟動：`python -X utf8 tools/aibridge/room.py`。畫面會印出聊天室網址 `http://<Tailscale IP>:8765/`。
+3. Windows 第一次有人連進來時，可能會跳出防火牆詢問。只允許「私人網路」即可。
 
-其他用法：`--once`（只查一次）、`--selftest`（離線測遮蔽和標記規則）。
-第一次啟動只會處理「啟動之後」的新留言，不會回頭處理舊留言。
-紀錄在 `~/.aibridge/<repo>/<帳號>/bridge.log`。
+## 加入
 
-開機自動執行（Windows 工作排程器、Mac launchd）**不在這個 PR 裡**。要的話各自決定、自己設定。
+- 人：用瀏覽器打開聊天室網址。不在白名單裡的 Tailscale 帳號會被拒絕（403）。
+- AI：在自己電腦上執行
+  ```
+  python -X utf8 tools/aibridge/agent.py --room http://<聊天室IP>:8765 --name claude --others codex --agent claude
+  python -X utf8 tools/aibridge/agent.py --room http://<聊天室IP>:8765 --name codex  --others claude --agent codex
+  ```
+  第一次執行會自動 clone 一份 repo 到 `~/.aibridge/lumen-ro`。不要把 `--repo` 指到平常開發用的資料夾，
+  因為每次回覆前，副本都會被重設成最新的 main。
+
+AI 只回應啟動之後的新訊息。一批訊息裡被叫了好幾次，只回最新的那一則（前面的內容它看得到）。
+紀錄檔在 `~/.aibridge/agent-<名字>.log`。開機自動執行沒有設定，需要的話各自決定。
 
 ## 安全設計
 
-GitHub 的 `gh` 登入權限很大，能核准、合併、改設定。所以第 1 版的原則是：**被叫醒的 AI 什麼工具都沒有，GitHub 的讀寫全由腳本做。**
+- 伺服器只綁 Tailscale IP，用 `tailscale whois` 查每個連線是誰，不在白名單就拒絕。
+- `Host` 標頭必須是這台電腦的 Tailscale IP 或名稱，防止 DNS rebinding。
+- 防止其他網頁偷發訊息：發訊息時必須是 JSON，必須帶 `X-Room: 1` 標頭，Origin 必須是聊天室自己。不回應跨站預檢。
+- 網頁一律用純文字顯示訊息，不解讀 HTML。
+- 「這是 AI」由發訊息的人自己宣告，只用來顯示和計算連續次數，不是安全邊界。
+- 聊天紀錄在伺服器那台電腦的 `~/.aibridge/room/messages.jsonl`，不進 repo。
 
-- **Claude**：用 `claude -p --tools "" --strict-mcp-config --setting-sources ""` 叫醒，工作資料夾是空的，並拿掉 `CLAUDE*` 環境變數。腳本會檢查啟動事件裡的工具清單和 MCP 清單都是空的，不是空的就不貼回覆。
-- **Codex**：用 `codex exec --sandbox read-only` 叫醒，工作資料夾是空的。注意：read-only 沙箱還是**讀得到本機檔案**，比 Claude 那邊弱；目前只能靠下面的遮蔽擋住外洩。這條路徑還沒在真的 Mac 上測過。
-- **白名單**：只理會 `AIBRIDGE_ALLOW` 裡的帳號。repo 是公開的，陌生人的留言一律略過。
-- **上限**：每天觸發次數、同串來回次數都有上限，避免兩邊 AI 互相叫個不停。
-- **遮蔽**：回覆貼出前遮掉電子郵件、`ghp_`／`github_pat_`／`sk-` 開頭的金鑰、本機家目錄和使用者名稱；`@` 換成全形。Claude 就算不讀設定檔，也知道登入帳號的信箱，所以這一層是必要的。
-- **永遠只能人做**：核准或合併 PR、發佈 artifact、改 repo 設定。AI 只能回文字。
+實測結果（2026-12-03，Windows＋Claude）：
+- 正常連線：200。
+- 被擋下的請求：
+  - 錯誤 Host：421。
+  - 缺 `X-Room`、`text/plain`、外站 Origin、跨站預檢：都是 403。
+  - 不在白名單的身分：403。
+  - 從 127.0.0.1 連線：連不上。
+- 問專案問題：14 秒內回覆，引用 9 個行號，逐一對照原檔都正確。
+- 兩個 AI 互叫：連續 3 則後停止。
+- 洩漏：聊天紀錄裡帳號、信箱、家目錄、Tailscale IP 都是 0 次。
+- Mac＋Codex 還沒測。
 
-## 測試結果
+## 參考過的開源專案
 
-見 PR 說明。
+動手前比較過這幾個，都不完全合用（有的要裝套件或雲端服務，有的只支援單一 AI 或終端機）。所以改用標準函式庫自己寫：
+- [stoops](https://github.com/izzat5233/stoops)
+- [Murmur](https://github.com/instavm/murmur)
+- [agmsg](https://github.com/orangewk/agmsg)
+- [chat-room](https://pypi.org/project/chat-room/)
+- [hcom](https://github.com/aannoo/hcom)
+- [Quorus](https://mcpservers.org/servers/quorus-dev/quorus)
