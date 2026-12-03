@@ -116,3 +116,4 @@
 2026-12-03 08:20	walk-fix	Version 18 published (1796256501-7966): walk button shows 家具載入中… until models ready, 25 s fallback, failed load unlocks; gates night1-walkfix ALL PASS (B-A +0.00/-0.10/-0.10)
 2026-12-03 08:13	handover	Drive folder 寢室three.js專案-接力開發 (1PC416HWBz2x0mdgdoCDiK2y6Fy48x_uX): 交接說明 Google Doc + room-code.zip 2.9MB + 8 asset zips (connector limit ~7MB); photos/ renders/ tools/check/out excluded; not shared yet
 2026-12-03 08:25	github	paused dev; public repo D13-chen/lumen (renamed from stanza at user request), main pushed, issues #1-#9 = P1-6, P2-7..13, phone check of V18; .gitattributes * -text keeps CRLF byte-exact; commit identity = GitHub noreply
+2026-12-03	走動模式床/椅/茶几透明 bug 交給接手者	本機與線上都重現（真點按鈕才會，__r2.set 不會）；開 issue #10，未修
