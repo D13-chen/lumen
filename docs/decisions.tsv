@@ -115,3 +115,4 @@
 2026-12-03 08:07	使用者回報（手機）：進不了走動模式，畫面上有透明的模型。修正：按鈕在等待時顯示「家具載入中…」；模型載入失敗會解鎖；25 秒後一定解鎖	透明模型是第 3 輪（Version 16）在家具載入完成前就讓人走進去（P1-2 要修的就是這個）。Version 17 改成等家具載入完才開放，但按鈕沒說明原因，手機網路慢時看起來像壞掉；模型載入失敗的話會永遠鎖住。btn.py：就緒前 [disabled=True]，就緒後 [False]	tools/check/out/night1-walkfix/gates.txt
 2026-12-03 08:20	walk-fix	Version 18 published (1796256501-7966): walk button shows 家具載入中… until models ready, 25 s fallback, failed load unlocks; gates night1-walkfix ALL PASS (B-A +0.00/-0.10/-0.10)
 2026-12-03 08:13	handover	Drive folder 寢室three.js專案-接力開發 (1PC416HWBz2x0mdgdoCDiK2y6Fy48x_uX): 交接說明 Google Doc + room-code.zip 2.9MB + 8 asset zips (connector limit ~7MB); photos/ renders/ tools/check/out excluded; not shared yet
+2026-12-03 08:25	github	paused dev; public repo D13-chen/lumen (renamed from stanza at user request), main pushed, issues #1-#9 = P1-6, P2-7..13, phone check of V18; .gitattributes * -text keeps CRLF byte-exact; commit identity = GitHub noreply
