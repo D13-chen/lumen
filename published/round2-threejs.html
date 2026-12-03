@@ -50,7 +50,7 @@ body.walking{overflow:hidden}
       <div class="seg" data-k="mode"><button data-v="grid">窗格</button><button data-v="blinds">百葉窗</button><button data-v="leaves">樹葉</button></div></div>
     <div class="row"><span class="lab">陰影色調</span>
       <div class="seg" data-k="tone"><button data-v="olive">橄欖暖灰</button><button data-v="teal">青灰</button></div></div>
-    <div class="row"><span class="lab">視角</span><button id="walkBtn">走動模式</button><span class="ft">定格模式是預設；走動模式可以在房間裡走</span></div>
+    <div class="row"><span class="lab">視角</span><button id="walkBtn" disabled>家具載入中…</button><span class="ft">定格模式是預設；走動模式可以在房間裡走</span></div>
     <div class="row"><span class="lab">動態</span><button id="play">暫停</button><span class="ft" id="ft">每格 — ms</span></div>
   </div>
   <div id="err"></div>
@@ -289,8 +289,8 @@ function r2Mat(p, { planeAO = 1, shell = [0, 0, 1], detail = false, box = NO_BOX
 // the env map only gives reflections (captured from the room itself once the textures are in). Poly Haven CC0 maps,
 // 1k on desktop, 512 on phones (walk renders ~954x537 either way).
 const PBR = { mats: [], env: null, envAt: [.4, 1.15, 3.3],
-  tier: (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600) ? '512' : '1k', mgr: new THREE.LoadingManager(), clones: [], weave: 1.2 };
-PBR.loaded = new Promise((res, rej) => { PBR.mgr.onLoad = res; PBR.mgr.onError = u => rej(new Error('texture failed: ' + u)); });
+  tier: (matchMedia('(pointer: coarse)').matches || Math.min(screen.width, screen.height) < 600) ? '512' : '1k', mgr: new THREE.LoadingManager(), clones: [], weave: 1.2, errs: [] };
+PBR.loaded = new Promise(res => { PBR.mgr.onLoad = res; PBR.mgr.onError = u => PBR.errs.push('texture failed: ' + u); });
 PBR.ldr = new THREE.TextureLoader(PBR.mgr);
 function phTex(name, kind){
   const r = PBR.tier, t = PBR.ldr.load(`assets/polyhaven/textures/${name}/${r}/${name}_${kind}_${r}.jpg`);
@@ -736,7 +736,7 @@ function buildBedroom(){
     if (q.transparent){ m.transparent = true; m.opacity = q.opacity; m.depthWrite = false; m.side = THREE.FrontSide; o.castShadow = false; } // glTF BLEND glass (clock face, frame glass): keep it see-through
     m.userData.ph = { model: name, mat: q.name, map: q.map && q.map.colorSpace, rough: q.roughnessMap && q.roughnessMap.colorSpace, nor: q.normalMap && q.normalMap.colorSpace,
       metalWas: q.metalness, metalMapWas: !!q.metalnessMap, vcol: !!o.geometry.attributes.color };
-    m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
+    if (PBR.env) m.envMap = PBR.env; m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
   PBR.calWood = r2Pbr({ color: lin(ALB.walnut), roughness: .8, metalness: 0, side: THREE.DoubleSide }); // audit only: a model painted with the hand-made walnut's albedo
   BED.aoL = []; const walkAo = (a, b, r = 0) => { BED.aoL.push(G.uR2AoN.value); addAo(a, b, r); }; // starts 3 cm up, so the floor under it is outside the box
   const skip = (a0, ms) => { for (const m of ms) m.userData.aoSkip.set(a0, G.uR2AoN.value); };
@@ -2379,7 +2379,7 @@ function syncUI(){
     b.setAttribute('aria-pressed', String(S[seg.dataset.k] === b.dataset.v));
     if (PARITY && seg.dataset.k === 'mode') b.disabled = true;
   }));
-  { const wb = document.getElementById('walkBtn'); wb.disabled = PARITY || !MODELS_OK; wb.textContent = PARITY || MODELS_OK ? '走動模式' : '家具載入中…'; } // P1-2: no walking in before the furniture has loaded (it would pop in); say why the button waits
+  { const wb = document.getElementById('walkBtn'); wb.disabled = PARITY || !MODELS_OK; wb.textContent = PARITY || MODELS_DONE ? '走動模式' : MODELS_OK ? '走動模式（家具載入中…）' : '家具載入中…'; } // P1-2 / #10: no walking in before the furniture has loaded; say why the button waits
   playBtn.textContent = S.anim ? '暫停' : '播放'; playBtn.disabled = PARITY;
 }
 document.querySelectorAll('.seg').forEach(seg => seg.addEventListener('click', e => {
@@ -2390,7 +2390,7 @@ playBtn.addEventListener('click', () => { S.anim = !S.anim; dirty = true; syncUI
 if (PARITY) document.getElementById('sub').textContent = '對齊模式：只放第一輪的幾何（房間、窗格、兩個方塊），用來和第一輪 C 比數字。';
 
 // ---------------------------------------------------------------- loop, hook, bench
-var MODELS_OK = false; // set once every model has loaded and the walk-only programs are compiled
+var MODELS_OK = false, MODELS_DONE = false; // MODELS_DONE: all models/textures settled; MODELS_OK: button unlocked (or 25 s fallback)
 let dirty = true, last = performance.now(), lastShow = 0; const iv = [], waiters = [];
 const med = a => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
@@ -2455,10 +2455,15 @@ window.__r2 = {
 applyMode(); syncUI();
 update(0); renderFrame();
 window.__r2.pbr = PBR;
-Promise.all([PBR.loaded, ...PBR.models]).then(() => { for (const t of PBR.clones) t.needsUpdate = true; pbrEnvCapture();
+for (const p of PBR.models) p.then(() => { if (WALK.on) dirty = true; }, () => {});
+Promise.allSettled([PBR.loaded, ...PBR.models]).then(rs => {
+  const errs = [...PBR.errs, ...rs.filter(r => r.status === 'rejected').map(r => String(r.reason))];
+  for (const t of PBR.clones) t.needsUpdate = true; pbrEnvCapture();
   // P1-2: compile the walk-only programs now (hidden objects are skipped by compile), so the first walk frame does not hitch
   const wv = walkOnly.visible; walkOnly.visible = true; try { renderer.compile(scene, wcam); } finally { walkOnly.visible = wv; }
-  MODELS_OK = true; syncUI(); dirty = true; window.__r2.ready = true; }, e => { window.__r2.error = String(e); MODELS_OK = true; syncUI(); }); // a failed model must not lock walking
+  MODELS_DONE = MODELS_OK = true; syncUI(); dirty = true;
+  if (errs.length) window.__r2.error = errs[0]; else window.__r2.ready = true;
+}); // #10: a single failed asset must not unlock early before bed/chair/table finish loading or skip pbrEnvCapture
 setTimeout(() => { if (!MODELS_OK){ MODELS_OK = true; syncUI(); } }, 25000); // slow phone network: after 25 s let the player in even if a model is still loading
 requestAnimationFrame(loop);
 </script>
