@@ -14,3 +14,4 @@
 - 回覆使用者用繁體中文。
 - 做完一段：更新交接文件第 8 節「交接狀態」，並在 `docs/decisions.tsv` 加一行（CRLF）。
 - 線上 artifact 只有 repo 擁有者那邊能發佈；PR 合併後由擁有者那邊發佈。
+- 預覽：每個 PR 會自動部署到 Cloudflare Pages 的預覽網址（正式版 https://lumen-52n.pages.dev ）。發 PR 後，把預覽網址貼進 PR 說明，並用手機尺寸實際點一次改到的功能。
