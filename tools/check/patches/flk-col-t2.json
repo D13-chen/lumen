@@ -1,0 +1,29 @@
+{
+ "note": "window-view flicker (col AA) + walk haze jitter (t2); each OLD string must occur exactly once after CRLF->LF",
+ "rep": [
+  [
+   "  float sb,hk=0.,tA=(o.x-HX-EO)/nx,tB=(o.x-HX+SBM+HD+EO)/nx;\n  if(tG>tA&&o.y+d.y*tA<GY+8.){\n    float dt=(min(tB,tG)-tA)/28.; t=tA;\n    for(int i=0;i<28;i++){ t+=dt; hk=solid(o+d*t,id,u,w,e,sb); if(hk>0.) break; }\n    if(hk>0.){\n      float t0=t-dt; for(int i=0;i<6;i++){ float tm=.5*(t0+t); if(solid(o+d*tm,id,u,w,e,sb)>0.) t=tm; else t0=tm; }\n      hk=solid(o+d*t,id,u,w,e,sb); vec3 p=o+d*t;\n      col=mix(col,aer(houseShade(p,d,hk,id,u,w,e,sb,cs,sky,pa*t),t),step(.5,hk));\n      if(tG<t) col=gc;\n    }\n  }",
+   "  // a hard-edged march hit pops a whole 1/3-res texel on and off as the view turns (blurred into a blinking blob): where the hit or the shade\n  // changes inside a pixel quad, four rotated-grid sub-rays give the house its coverage and an averaged colour\n  vec3 hc,ddx=dFdx(d),ddy=dFdy(d); float th,hm=houseRay(o,d,tG,cs,sky,pa,hc,th);\n  if(fwidth(hm)>0.||length(fwidth(hc))>.25*dot(hc,vec3(.333))+.002){ vec3 ac=vec3(0.),c1; float cv=0.,t1;\n    for(int i=0;i<4;i++){ float r=float(i)*1.5708; vec2 f=vec2(.125*cos(r)-.375*sin(r),.125*sin(r)+.375*cos(r));\n      float hh=houseRay(o,normalize(d+ddx*f.x+ddy*f.y),tG,cs,sky,pa,c1,t1); ac+=hh*c1; cv+=hh; th=min(th,t1); }\n    hc=cv>0.?ac/cv:hc; hm=cv*.25; }\n  col=mix(col,hc,hm); if(hm>0.&&tG<th) col=gc;"
+  ],
+  [
+   "void main(){\n  vec3 o=cameraPosition,d=normalize(vOW-o);\n  float el=asin",
+   "// one ray into the houses across the lane: 1 on a hit, with its hazed colour and distance\nfloat houseRay(vec3 o,vec3 d,float tG,float cs,vec3 sky,float pa,out vec3 hc,out float th){\n  float nx=max(-d.x,1e-4),id,u,w,e,sb,hk=0.,tA=(o.x-HX-EO)/nx,tB=(o.x-HX+SBM+HD+EO)/nx,t=tA; hc=vec3(0.); th=1e9;\n  if(tG>tA&&o.y+d.y*tA<GY+8.){\n    float dt=(min(tB,tG)-tA)/28.;\n    for(int i=0;i<28;i++){ t+=dt; hk=solid(o+d*t,id,u,w,e,sb); if(hk>0.) break; }\n    if(hk>0.){\n      float t0=t-dt; for(int i=0;i<6;i++){ float tm=.5*(t0+t); if(solid(o+d*tm,id,u,w,e,sb)>0.) t=tm; else t0=tm; }\n      hk=solid(o+d*t,id,u,w,e,sb); if(hk<.5) return 0.;\n      hc=aer(houseShade(o+d*t,d,hk,id,u,w,e,sb,cs,sky,pa*t),t); th=t; return 1.;\n    }\n  }\n  return 0.;\n}\nvoid main(){\n  vec3 o=cameraPosition,d=normalize(vOW-o);\n  float el=asin"
+  ],
+  [
+   "    .replace(b, 'float t0=ro.z<=4.?0.:(rd.z<-1e-4?(4.-ro.z)/rd.z:1e9);');",
+   "    .replace(b, 'float t0=ro.z<=4.?0.:(rd.z<-1e-4?(4.-ro.z)/rd.z:1e9);')\n    .replace('j=rnd3(uvec3(uvec2(gl_FragCoord.xy),7u))', 'j=fract(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))+.618034*mod(uSeed,1024.))');"
+  ],
+  [
+   "uniform mat4 uInvProj; uniform mat3 uCamRot;\\n' + c)",
+   "uniform mat4 uInvProj; uniform mat3 uCamRot; uniform float uSeed;\\n' + c)"
+  ],
+  [
+   "uCamRot: { value: new THREE.Matrix3() } };",
+   "uCamRot: { value: new THREE.Matrix3() }, uSeed: postU.uSeed };"
+  ],
+  [
+   "|| !GRADE_FS.includes(c)) throw new Error('walk grade patch failed');",
+   "|| !GRADE_FS.includes(c) || !GRADE_FS.includes('j=rnd3(uvec3(uvec2(gl_FragCoord.xy),7u))')) throw new Error('walk grade patch failed');"
+  ]
+ ]
+}

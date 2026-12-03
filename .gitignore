@@ -1,0 +1,9 @@
+# private / large / generated
+photos/
+renders/
+tools/check/out/
+calibration/assets
+calibration/_*.html
+__pycache__/
+*.pyc
+_handover/

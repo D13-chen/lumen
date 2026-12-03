@@ -1,0 +1,18 @@
+{
+ "file": "D:\\claude\\aesthetic-research\\calibration\\round2-threejs.html (CRLF; edit with newline='')",
+ "line_hint": 1751,
+ "find": "for(int i=0;i<28;i++){ t+=dt; hk=solid(o+d*t,id,u,w,e,sb); if(hk>0.) break; }",
+ "replace": "float fd=0.; for(int i=0;i<28;i++){ if(fd<.5){ t+=dt; hk=solid(o+d*t,id,u,w,e,sb); fd=step(.5,hk); } }  // no break: Adreno 830 mis-compiles an early exit here (phone facade holes)",
+ "expect_count": 1,
+ "evidence": "Phone (Adreno 830) diag page https://claude.ai/artifact/RfSnT6vEWVA6wfnFmt7NGv: variant A (break) shows cream holes; variant B (this patch) clean; C also clean. Desktop NVIDIA/SwiftShader: A vs B maxdiff 1, px>8 = 0. Crop: D:\\claude\\aesthetic-research\\docs\\phone-holes-A-vs-B.png",
+ "gates": [
+  "parity 0 px",
+  "fixed mode pixel-identical",
+  "measure 9/9/9/8",
+  "errors []",
+  "interact ALL PASS",
+  "walk abbench interleaved on idle machine: report raw medians; |B-A|<=0.3 ms is noise"
+ ],
+ "known_open": null,
+ "closed": "2026-12-02: the 404 was not reproduced (errs.py and interact on round 2 + fix: errors []). Published round 2 + this patch only to RJozLk5LYskJiyTb6vaMB2 as version 1796213579-bd4d; round 3 not published (artifacts refuse .glb/.gltf/.bin)."
+}
