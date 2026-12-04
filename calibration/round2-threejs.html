@@ -1285,16 +1285,19 @@ function buildBedroom(){
     for (const c of [...DG.children]) DG.remove(c);
     for (const [m, gs] of by.values()){ const me = new THREE.Mesh(mergeG(gs), m); me.castShadow = false; me.receiveShadow = !m.isMeshBasicMaterial; DG.add(me); }
     DG.userData.parts = [...by.values()].reduce((n, v) => n + v[1].length, 0); }
-  { // laundry basket by the wardrobe: woven, a shirt and a towel spilling over the rim
+  { // laundry basket by the wardrobe: woven, a shirt and a towel spilling over the rim. Issue #15: the shirt and towel are cloth-simulated in
+    // Blender in a collider matching this basket (tools/blender/laundry.py -> assets/blender/laundry.json, world frame); they replace the flat
+    // cushion lid, the tube towel and the jagged sheet. A dark pile disc under them stops the eye at the empty bottom.
     const BX = -.45, BZ = 5.3, wv = canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const k = ((x >> 3) + (y >> 2)) % 2 ? .78 : 1.04; g.fillStyle = `rgb(${150 * k | 0},${118 * k | 0},${78 * k | 0})`; g.fillRect(x, y, 1, 1); } }, [10, 4]);
     const bM = r2Mat({ map: wv, color: albedoFor([.42, .33, .21], wv), side: THREE.DoubleSide }), b0 = G.uR2AoN.value;
     addAo([BX - .165, .012, BZ - .165], [BX + .165, .4, BZ + .165], .165);
-    const bk = lathe([[.001, 0], [.15, 0], [.17, .38], [.18, .4], [.17, .4]], bM, 40); B.add(bk); bk.position.set(BX, 0, BZ);
-    at(mesh(new THREE.TorusGeometry(.176, .009, 8, 40), bM, B), BX, .4, BZ).rotation.x = Math.PI / 2;
-    at(mesh(pillowGeo(.3, .12, .3, .2), fab([.56, .55, .52], 5), B), BX, .38, BZ).rotation.y = .4;
-    const sh = new THREE.CatmullRomCurve3([[BX - .02, .4, BZ + .02], [BX + .1, .44, BZ - .05], [BX + .175, .42, BZ - .1], [BX + .19, .33, BZ - .11], [BX + .195, .23, BZ - .1]].map(v => V3(...v)));
-    const tw = new THREE.TubeGeometry(sh, 24, .03, 10); tw.translate(0, 0, 0); mesh(tw, fab([.20, .24, .30], 5), B);
-    mesh(sheetGeo(10, 14, (u, v) => { const a = -1.9 + .7 * u, r = .175 + .03 * Math.sin(v * Math.PI) * v, y = .42 - .2 * v * v + .01 * Math.sin(u * 9); return [BX + Math.cos(a) * (r + .012 * v), y + .03 * (1 - v), BZ + Math.sin(a) * (r + .012 * v)]; }, [0, 1, 0]), fab([.58, .42, .30], 5), B);
+    const bk = lathe([[.001, 0], [.15, 0], [.17, .38], [.18, .4], [.17, .4]], bM, 40); B.add(bk); bk.position.set(BX, 0, BZ); bk.name = 'laundry_basket';
+    const rm = at(mesh(new THREE.TorusGeometry(.176, .009, 8, 40), bM, B), BX, .4, BZ); rm.rotation.x = Math.PI / 2; rm.name = 'laundry_rim';
+    const lyM = { laundry_towel: fab([.21, .25, .29], 5), laundry_shirt: fab([.50, .49, .46], 6) };
+    const pd = at(mesh(new THREE.CircleGeometry(.165, 32), plain([.09, .085, .08]), B), BX, .29, BZ); pd.rotation.x = -Math.PI / 2;
+    PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/laundry.json', g => {
+      for (const o of [...g.scene.children]) if (o.isMesh){ o.material = lyM[o.name] || lyM.laundry_shirt; o.castShadow = o.receiveShadow = true; B.add(o); }
+      res(); }, undefined, () => rej(new Error('model failed: laundry.glb')))));
     skip(b0, [bM]); BED.solid.push([BX - .2, BZ - .2, BX + .2, BZ + .2]);
   }
   { // issue #15: a faded navy canvas daypack leaning back against the wall (was a saturated green pillow with a box pocket): a lofted
