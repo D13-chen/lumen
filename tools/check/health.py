@@ -49,6 +49,7 @@ CLOSE = [
     ("C16-洗衣籃", [-.45, .4, 5.3], [-.3, 1.3, 4.4], {}, .75),  # whole basket (issue #15; was 30 cm)
     ("C19-背包", [1.12, .25, 5.42], [.95, 1.1, 4.6], {}, .75),  # whole backpack (issue #15; was 30 cm)
     ("C20-衣帽架外套", [1.63, 1.15, 5.3], [.5, 1.4, 4.3], {}, .8),  # coat + tote whole (issue #15)
+    ("C20b-衣帽架-從床邊", [1.6, 1.1, 5.25], [.9, 1.45, 3.6], {}, 1.3),  # how the player sees it from the bed
     ("C22-床上的書", [.56, .6, 3.8], [.1, 1.15, 4.5], {}, .45),  # the book left open face-down on the duvet
     ("C22b-床上的書-書脊", [.56, .6, 3.8], [.08, .68, 2.92], {}, .32),  # low, along the spine: tent profile and page edges
     ("C21-床尾毯子", [.05, .45, 3.4], [-.9, 1.2, 4.5], {}, 1.0),  # the throw over the foot, whole
