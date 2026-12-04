@@ -697,36 +697,6 @@ function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds
   g.userData.front = yy => { const k = (yy / L) ** 1.4; return d * (.55 + .45 * Math.min(1, yy / sh)) + amp * k * (Math.sin(ph[0]) + .45 * Math.sin(ph[1])); }; // z of the front at x = 0
   return g;
 }
-// a throw draped over the foot of the bed: lies on the duvet (following its creases), rolls over the edge, hangs down the side
-function throwGeo(wr, hemOut){
-  const z0 = 2.72, z1 = 4.08, R = .068, cx = -.07, cy = .5, flat = .37, arc = Math.PI / 2 * R, hang = .25, S = flat + arc + hang, rnd = mulberry32(77);
-  const ws = (x, z) => { let a = 0; for (const [dx, dz] of [[0, 0], [.035, 0], [-.035, 0], [0, .035], [0, -.035], [.025, .025], [-.025, -.025], [.025, -.025], [-.025, .025]]) a = Math.max(a, wr(x + dx, z + dz)); return a; }; // ride the crests, not into them
-  const bumps = Array.from({ length: 9 }, () => ({ x: .0 + .26 * rnd(), z: z0 + .12 + (z1 - z0 - .24) * rnd(), s: .014 + .014 * rnd(), L: .14 + .2 * rnd(), a: -.5 + 1 * rnd(), h: .012 + .014 * rnd() }));
-  const pos = (s, zt) => { // s runs from the inner edge on the duvet, over the edge roll, down the side; zt 0..1 along the bed
-    const z = z0 + zt * (z1 - z0), ew = .012 * Math.sin(zt * 9.4 + .6) + .006 * Math.sin(zt * 19 + 2); let x, y; // gentle wave on the inner edge
-    if (s < flat){
-      const x0 = .30 + ew; x = x0 - s / flat * (x0 - cx); y = .545 + ws(x, z) + .022;
-      const fe = clamp((x - cx) / .08, 0, 1) * clamp((x0 - x) / .03 + .35, 0, 1);
-      for (const b of bumps){ const dx = x - b.x, dz = z - b.z, u = dx * Math.cos(b.a) + dz * Math.sin(b.a), v = -dx * Math.sin(b.a) + dz * Math.cos(b.a); y += b.h * Math.exp(-(v * v) / (b.s * b.s) - (u * u) / (b.L * b.L)) * fe; }
-    } else if (s < flat + arc){ const f = (s - flat) / R; x = cx - R * Math.sin(f); y = cy + R * Math.cos(f); }
-    else { // hanging: a few soft vertical folds that deepen toward the hem, the hem itself a slow wave
-      const k = (s - flat - arc) / hang, pl = Math.sin(zt * 23 + 1.1) * .6 + Math.sin(zt * 9.1 + .4) * .4;
-      x = cx - R - .012 * k - .022 * k * k * (.5 + .5 * pl); y = cy - (s - flat - arc) + .012 * k * k * Math.sin(zt * 11 + .7);
-    }
-    const e = Math.min(zt, 1 - zt) * (z1 - z0) / .04; if (e < 1){ y -= .004 * (1 - e) * (s < flat ? 1 : 0); x -= .005 * (1 - e) * (s > flat ? 1 : 0); } // ends curl down a touch
-    return [x, y, z];
-  };
-  const g = new THREE.PlaneGeometry(1, 1, 64, 80), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++){ const [x, y, z] = pos((P.getX(i) + .5) * S, P.getY(i) + .5); P.setXYZ(i, x, y, z); }
-  if (hemOut){ // rounded hem along the four edges (gives the cloth a visible thickness)
-    const n = 60, ln = (f) => Array.from({ length: n + 1 }, (_, i) => V3(...f(i / n)));
-    hemOut.push(ln(t => pos(0, t)), ln(t => pos(S, t)), ln(t => pos(t * S, 0)), ln(t => pos(t * S, 1)));
-  }
-  g.computeVertexNormals();
-  let sn = 0; const Nn = g.attributes.normal; for (let i = 0; i < Nn.count; i++) sn += Nn.getY(i) - Nn.getX(i);
-  if (sn < 0){ const I = g.index.array; for (let i = 0; i < I.length; i += 3){ const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } g.computeVertexNormals(); }
-  return g;
-}
 function buildBedroom(){
   const B = BED.g, LT = bedTex(), pm = new THREE.MeshBasicMaterial();
   BED.aoBase = G.uR2AoN.value;
@@ -812,7 +782,7 @@ function buildBedroom(){
   const fold = [[1.28, .40, 2.53], [1.28, .53, 2.6], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75]].map(v => V3(...v));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fold), 48, .03, 10), duvetM, B);
   // issue #15: the throw over the foot is cloth-simulated in Blender on bed.glb's duvet / mattress / frame (tools/blender/bedtop.py ->
-  // assets/blender/bedtop.glb, world frame, 12 mm thick, inner 8 cm pinned on the duvet, 12,956 tris); it replaces throwGeo's flat strip + hem tubes.
+  // assets/blender/bedtop.glb, world frame, 12 mm thick, inner 8 cm pinned on the duvet, 12,956 tris); it replaced a procedural flat strip + hem tubes.
   PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/bedtop.json', g => {
     for (const o of [...g.scene.children]) if (o.isMesh){ o.material = throwM; o.castShadow = o.receiveShadow = true; B.add(o); }
     res(); }, undefined, () => rej(new Error('model failed: bedtop.glb')))));
