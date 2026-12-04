@@ -789,7 +789,7 @@ function buildBedroom(){
   for (let k = 1; k < 7; k++){ const z = 2.56 + k * 1.68 / 7; box([1.926, .16, z - .003], [1.932, .94, z + .003], dark, B); }
   a0 = G.uR2AoN.value;
   const frameM = pwood(), sheetM = pfab([.62, .60, .55], 4), duvetM = pfab([.60, .57, .51], 3), throwM = pfab([.34, .225, .165], 6), pilM = pfab([.64, .62, .57], 3), sageM = pfab([.27, .29, .21], 4);
-  const bookM = plain(ALB.book3), pageM = plain([.66, .62, .52]);
+  const bookM = plain([.17, .2, .22]), pageM = plain([.66, .62, .52]);
   addAo([-.12, 0, 2.58], [1.94, .5, 4.22]); skip(a0, [frameM, sheetM, duvetM, throwM, pilM, sageM, bookM, pageM]);
   BED.solid.push([-.18, 2.53, 2.0, 4.27]); // the bed, with the duvet's overhang
   walkAo([-.1, .015, 2.6], [1.92, .5, 4.2]); // round 3: 1.5 cm up (was 3): the Blender frame stands 16 cm clear, so more light reaches under it
@@ -813,10 +813,23 @@ function buildBedroom(){
   PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/bedtop.json', g => {
     for (const o of [...g.scene.children]) if (o.isMesh){ o.material = throwM; o.castShadow = o.receiveShadow = true; B.add(o); }
     res(); }, undefined, () => rej(new Error('model failed: bedtop.glb')))));
-  const bk = new THREE.Group(); at(bk, .5, .595, 3.85); bk.rotation.y = .5; B.add(bk);
-  for (const s of [1, -1]){
-    const c = at(mesh(new THREE.BoxGeometry(.125, .006, .19), bookM, bk), s * .06, .012, 0); c.rotation.z = -s * .2;
-    const pg = at(mesh(new THREE.BoxGeometry(.118, .014, .18), pageM, bk), s * .059, .002, 0); pg.rotation.z = -s * .2;
+  { // issue #15: a paperback left open face down: one extruded cross-section (x across the spread, y up) for the page block and one for the
+    // cover. The open pages sag onto the duvet away from the gutter and rise to it; the block is thicker toward the spine; a 6 mm round on
+    // the spine instead of a crease; the cover overhangs the pages by 4-5 mm all round, so their cream edge shows under it.
+    const wr = dg.userData.wr, Wp = .12, Wc = .125, e = .006, sp = x => Math.sqrt(x * x + e * e) - e;
+    const yb = x => .02 * Math.max(0, 1 - sp(x) / Wp) ** 2.5, yt = x => yb(x) + .012 + .006 * Math.max(0, 1 - sp(x) / Wp);
+    const prof = (w, lo, hi, n = 40, a = -w) => { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++){ const x = a + (w - a) * i / n; i ? sh.lineTo(x, hi(x)) : sh.moveTo(x, hi(x)); }
+      for (let i = n; i >= 0; i--){ const x = a + (w - a) * i / n; sh.lineTo(x, lo(x)); } return sh; };
+    const xg = (sh, d, bv) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, steps: 1, curveSegments: 1, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2 }); g.translate(0, 0, -d / 2); g.computeVertexNormals(); return g; };
+    const ycv = x => yt(Math.min(Math.abs(x), Wp) * Math.sign(x)) + (Math.abs(x) > Wp ? -.0035 * (Math.abs(x) - Wp) / (Wc - Wp) : 0);
+    const bk = new THREE.Group(); bk.rotation.y = .5; B.add(bk);
+    let y0 = 0; for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]){ const x = .56 + Wp * u * Math.cos(.5) + .09 * v * Math.sin(.5), z = 3.8 - Wp * u * Math.sin(.5) + .09 * v * Math.cos(.5); y0 = Math.max(y0, .545 + wr(x, z)); }
+    at(bk, .56, y0 - .002, 3.8); // clear of the throw (x < .39) and the sweater (z > 3.98) // pressed 2 mm into the duvet
+    mesh(xg(prof(Wp, yb, yt), .18, .0008), pageM, bk).name = 'bed_book_pages';
+    mesh(xg(prof(Wc, ycv, x => ycv(x) + .0022), .19, .0006), bookM, bk).name = 'bed_book';
+    const inkM = plain([.52, .47, .38]); // a cloth spine strip and the back cover's printed panel, so it reads as a book from eye height
+    mesh(xg(prof(.02, x => ycv(x) + .0021, x => ycv(x) + .0032, 8), .192, 0), inkM, bk).name = 'bed_book';
+    at(mesh(xg(prof(.1, x => ycv(x) + .0021, x => ycv(x) + .003, 16, .035), .11, 0), inkM, bk), 0, 0, -.01).name = 'bed_book';
   }
   { // the folded-back corner: the flap (duvet's paler underside) lies on top, its fold a soft roll along the diagonal
     const wr = dg.userData.wr, F1 = [1.28, 4.17 - .42], F2 = [1.28 - .42, 4.17], A = [F1[0] - .44, F1[1] - .02];
