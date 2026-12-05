@@ -1213,7 +1213,7 @@ function buildBedroom(){
     const cp = at(mesh(new THREE.PlaneGeometry(CW, CH), r2Mat({ map: corkT }), B, false), X0 + .012, (Y0 + Y1) / 2, (Z0 + Z1) / 2); cp.rotation.y = Math.PI / 2; cp.name = 'pinboard';
     // the canvas's left edge is at +z (the plane faces +x); pin heads stand 4 mm off the cork
     mesh(mergeG(pins.map(([px, py]) => new THREE.SphereGeometry(.0045, 10, 8).translate(X0 + .016, Y1 - FW - py / 384 * CH, Z1 - FW - px / 512 * CW))), r2Mat({ color: lin([.40, .06, .05]) }), B, false).name = 'pinboard_pins';
-    // calendar on the front wall between the light switch and the coat stand: a painted landscape, the month grid, days crossed off up to a circled one
+    // calendar on the front wall between the wardrobe (x -.75) and the door casing (x -.27), over the laundry basket (clear of the tote hook at x 1.32): a painted landscape, the month grid, days crossed off up to a circled one
     const calT = canvasTex(256, 384, (g, w, h) => {
       const nz = vnoise(w, h, 32, 48, 2, 523); putField(g, w, h, (x, y) => { const k = .95 + .06 * nz[y * w + x]; return [178 * k, 172 * k, 158 * k]; });
       const gr = g.createLinearGradient(0, 14, 0, 176); gr.addColorStop(0, 'rgb(112,124,128)'); gr.addColorStop(1, 'rgb(164,150,124)'); g.fillStyle = gr; g.fillRect(12, 14, 232, 162);
@@ -1229,7 +1229,7 @@ function buildBedroom(){
         if (d < 17){ g.beginPath(); g.moveTo(x + 8, y + 24); g.lineTo(x + CC - 6, y + 9); g.stroke(); } }
       g.strokeStyle = 'rgba(132,22,16,.9)'; g.lineWidth = 2.2; g.beginPath(); g.ellipse(C0 + CC * 2.5, R0 + RH * 2.5, 15, 12, -.15, .3, 6.5); g.stroke();
     }, [1, 1]);
-    const KX0 = 1.01, KX1 = 1.31, KY0 = 1.27, KY1 = 1.72, KZ = 5.6;
+    const KX0 = -.66, KX1 = -.36, KY0 = 1.27, KY1 = 1.72, KZ = 5.6;
     box([KX0, KY0, KZ - .0045], [KX1, KY1, KZ], plain([.64, .61, .54]), B, { cast: false }); // the pad's edge
     const kp = at(mesh(new THREE.PlaneGeometry(KX1 - KX0, KY1 - KY0), r2Mat({ map: calT }), B, false), (KX0 + KX1) / 2, (KY0 + KY1) / 2, KZ - .005); kp.rotation.y = Math.PI; kp.name = 'calendar';
     at(mesh(new THREE.CylinderGeometry(.0028, .0028, .012, 8), dark, B, false), (KX0 + KX1) / 2, KY1 - 7 / 384 * (KY1 - KY0), KZ - .006).rotation.x = Math.PI / 2;
