@@ -1389,11 +1389,16 @@ function buildBedroom(){
     const rk = new THREE.Group(); at(rk, SX, SY, 5.59); B.add(rk); box([-.016, -.026, -.004], [.016, .026, .004], plain([.66, .63, .56]), rk);
     const PX = .1, PZ = 2.9, PY = 2.48;
     at(mesh(new THREE.CylinderGeometry(.05, .055, .025, 32), plain([.62, .59, .53]), B), PX, 3.1875, PZ);
-    at(mesh(new THREE.CylinderGeometry(.0035, .0035, 3.175 - PY - .1, 6), dark, B), PX, (3.175 + PY + .1) / 2, PZ);
-    BED.pendM = r2Mat({ color: lin([.50, .52, .44]), side: THREE.DoubleSide });
-    const sh = lathe([[.018, .1], [.03, .09], [.05, .07], [.1, .03], [.16, .002], [.163, 0]], BED.pendM, 48); B.add(sh); sh.position.set(PX, PY, PZ);
-    at(mesh(new THREE.CylinderGeometry(.02, .02, .04, 16), brass, B), PX, PY + .085, PZ);
-    BED.pendB = r2Mat({ color: lin([.6, .58, .55]) }); at(mesh(new THREE.SphereGeometry(.034, 16, 10), BED.pendB, B), PX, PY + .03, PZ);
+    // #50: an enamel dome (it was a wide shallow cone that read as a flat plastic disc from the bed): sage outside, white inside (the inside
+    // glows when on), a rolled rim, the bulb up inside the dome, a brass cap where the cord enters
+    const TOPY = .165; at(mesh(new THREE.CylinderGeometry(.0035, .0035, 3.175 - PY - TOPY - .02, 6), dark, B), PX, (3.175 + PY + TOPY + .02) / 2, PZ);
+    const prof = [[.024, TOPY], [.045, .158], [.075, .138], [.106, .1], [.132, .054], [.146, .018], [.15, 0]];
+    const shO = lathe(prof, r2Mat({ color: lin([.42, .45, .37]), side: THREE.BackSide }), 48); B.add(shO); shO.position.set(PX, PY, PZ);
+    BED.pendM = r2Mat({ color: lin([.78, .76, .71]), side: THREE.FrontSide }); // this profile order makes the lathe's normals face in
+    const shI = lathe(prof.map(([r, y]) => [r * .975, y - .003]), BED.pendM, 48); B.add(shI); shI.position.set(PX, PY, PZ);
+    const rim = mesh(new THREE.TorusGeometry(.149, .0035, 6, 64), shO.material, B); rim.rotation.x = Math.PI / 2; rim.position.set(PX, PY, PZ);
+    at(mesh(new THREE.CylinderGeometry(.022, .026, .04, 20), brass, B), PX, PY + TOPY + .012, PZ);
+    BED.pendB = r2Mat({ color: lin([.6, .58, .55]) }); at(mesh(new THREE.SphereGeometry(.03, 16, 10), BED.pendB, B), PX, PY + .085, PZ);
     BED.pendL = new THREE.PointLight(new THREE.Color().setRGB(...PEND_C), 0, 0, 2); BED.pendL.position.set(PX, PY - .02, PZ); BED.pendL.castShadow = false; scene.add(BED.pendL);
     addInt('pendant', [SX, SY, 5.59], [prox([SX - .06, SY - .08, 5.55], [SX + .06, SY + .08, 5.6])], ['開吊燈', '關吊燈'], e => { rk.rotation.x = (e - .5) * .3; });
   }
