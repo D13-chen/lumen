@@ -445,16 +445,16 @@ function putField(g, w, h, f){ // f(x,y) -> [r,g,b] in 0..255
 const albedoFor = (alb, tex) => { const m = tex.userData.mean; return lin([alb[0] / m[0], alb[1] / m[1], alb[2] / m[2]]); };
 
 function makeTextures(){
-  const T = {};
+  const T = {}, PL = Q.get('plaster') === '0' ? 0 : 1; // #32: ?plaster=0 = smooth painted plaster (no blotches, sweeps or ridges), for comparison only
   // plaster: soft blotches + fine grit + low-frequency trowel sweeps (shared by colour and bump so the ridges read as the same strokes)
   const sweep = trowel(512, 512, 36, 23);
   T.plaster = canvasTex(512, 512, (g, w, h) => {
     const a = vnoise(w, h, 3, 3, 6, 11), b = vnoise(w, h, 24, 24, 3, 12);
-    putField(g, w, h, (x, y) => { const v = 200 * (1 + .07 * (a[y * w + x] - .5) * 2 + .03 * (b[y * w + x] - .5) * 2 + .045 * sweep.tone[y * w + x]); return [v, v * .995, v * .985]; });
+    putField(g, w, h, (x, y) => { const v = 200 * (1 + PL * (.07 * (a[y * w + x] - .5) * 2 + .03 * (b[y * w + x] - .5) * 2 + .045 * sweep.tone[y * w + x]) + (1 - PL) * .012 * (b[y * w + x] - .5)); return [v, v * .995, v * .985]; });
   }, [2.1, 1.7]);
   T.plasterBump = canvasTex(512, 512, (g, w, h) => {
     const a = vnoise(w, h, 16, 16, 4, 21), b = vnoise(w, h, 4, 4, 3, 22);
-    putField(g, w, h, (x, y) => { const v = 255 * clamp(.5 + .8 * (a[y * w + x] - .5) + .35 * (b[y * w + x] - .5) + .3 * sweep.ridge[y * w + x], 0, 1); return [v, v, v]; });
+    putField(g, w, h, (x, y) => { const v = 255 * clamp(.5 + (PL ? .8 * (a[y * w + x] - .5) + .35 * (b[y * w + x] - .5) + .3 * sweep.ridge[y * w + x] : .25 * (a[y * w + x] - .5)), 0, 1); return [v, v, v]; });
   }, [2.1, 1.7]);
   // floor planks: 8 planks x 0.14 m per tile, running along z
   T.floor = canvasTex(512, 1024, (g, w, h) => {
@@ -897,6 +897,10 @@ function buildBedroom(){
     const inkM = plain([.52, .47, .38]); // a cloth spine strip and the back cover's printed panel, so it reads as a book from eye height
     mesh(xg(prof(.02, x => ycv(x) + .0021, x => ycv(x) + .0032, 8), .192, 0), inkM, bk).name = 'bed_book';
     at(mesh(xg(prof(.1, x => ycv(x) + .0021, x => ycv(x) + .003, 16, .035), .11, 0), inkM, bk), 0, 0, -.01).name = 'bed_book';
+    const txM = plain([.3, .28, .23]), tl = []; // #32: the back cover's blurb (7 lines, ragged right) and a barcode, so the panel reads as print, not a sticker
+    for (let i = 0; i < 9; i++){ const a = .042, b = .093 - (i === 8 ? .025 : .005 * ((i * 5) % 3)), g = xg(prof(b, x => ycv(x) + .003, x => ycv(x) + .0033, 6, a), .0013, 0); g.translate(0, 0, -.05 + i * .0075); tl.push(g); }
+    for (let i = 0; i < 9; i++){ const g = xg(prof(.04 + .0012 * (i % 3 + 1), x => ycv(x) + .0031, x => ycv(x) + .0035, 2, .04), .016, 0); g.translate(.004 * i, 0, .062); tl.push(g); }
+    mesh(mergeG(tl), txM, bk).name = 'bed_book';
   }
   // #28: the folded-back corner (a flap sheet, edge tubes and a roll) is gone: on the 7 cm duvet it read as a paper triangle; the duvet is whole.
   { // #28: a knit throw folded in four across the foot, and a sweater folded on it. They replace a cloth-simulated throw hanging over the foot
@@ -1164,7 +1168,7 @@ function buildBedroom(){
   };
   // issue #15: a warm grey wool coat, not a near-black column: light enough so its folds read; a stand collar, a front opening with
   // the overlap step and four buttons, sleeves flattened across the body with open cuffs (were round tubes with ball ends)
-  const coatM = fab([.22, .21, .19], 4), coG = hook(215)(.11); coG.position.y = 1.595; // turned to face into the room, so the front shows
+  const coatM = fab(PAL ? [.30, .20, .115] : [.22, .21, .19], 4), coG = hook(215)(.11); coG.position.y = 1.595; // #32 ?pal: camel wool (the grey read as a dark cut-out in this corner); // turned to face into the room, so the front shows
   const cb = new THREE.Group(); cb.rotation.x = -.05; coG.add(cb);
   const coGeo = garmentGeo({ L: 1.0, w: .2, d: .085, flare: .15, sh: .12, neck: .055, amp: .012, folds: 5, seed: 5, N: 48, rows: 40, open: .005 });
   mesh(coGeo, coatM, cb).name = 'coat';
@@ -1172,6 +1176,8 @@ function buildBedroom(){
       col.push(V3(.06 * Math.sign(sa) * Math.abs(sa) ** .7, -.012 + .01 * Math.abs(sa), .05 * ca + .004)); } // a U round the back of the neck, open at the front
     const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(col), 32, .013, 8); tg.scale(1, 1.6, 1); mesh(tg, coatM, cb).name = 'coat'; }
   const btnM = plain([.09, .08, .07]);
+  for (const s of [1, -1]){ // #32: two flap pockets at hip height (the coat was a featureless silhouette apart from its buttons)
+    const yy = .64, fz = coGeo.userData.front(yy), p = rbox([-.06, -.018, -.005], [.06, .018, .005], coatM, .004, cb); p.position.set(s * .1, -yy, fz + .004); p.rotation.set(-.08, s * -.22, s * .03); p.name = 'coat'; }
   for (const yy of [.2, .33, .46, .59]){ const b = at(mesh(new THREE.CylinderGeometry(.009, .009, .004, 12), btnM, cb), .012, -yy, coGeo.userData.front(yy) + .006); b.rotation.x = Math.PI / 2; b.name = 'coat'; }
   for (const s of [1, -1]){ // sleeves hang from the shoulders, a little in front; built about their own axis and flattened across the body
     const sl = [[.185, -.12, .01], [.205, -.3, .03], [.215, -.48, .04], [.205, -.64, .035]].map(([x, y, z]) => V3(s * (x - .2), y, z));
