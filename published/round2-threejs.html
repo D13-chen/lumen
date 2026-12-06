@@ -75,6 +75,13 @@ const ALB = { wall: [.60, .55, .47], floor: [.19, .16, .135], walnut: [.22, .14,
   leaf: [.12, .15, .07], pot: [.40, .22, .14], soil: [.06, .045, .035], stem: [.10, .08, .05], brass: [.45, .32, .12],
   twig: [.16, .11, .07], book1: [.62, .57, .47], book2: [.32, .33, .20], book3: [.45, .20, .12], frame: [.10, .075, .05],
   mat: [.66, .62, .54], base: [.55, .51, .44], rug: [.36, .31, .25], outlet: [.60, .57, .50] };
+// #28 (user 2026-12-07: 「物體的配色好像蠻不真實的」): ?pal=1 (default) real dyed-textile colours for the bed (linear albedo); ?pal=0 the old ones.
+// The old set put the bedding at the walls' cream (.60 .55 .47) and every accent at grey-khaki (the "mustard" sweater was sRGB .62 .55 .40):
+// one beige family, which reads painted. Now: bedding a clean, slightly cool white apart from the wall, terracotta and mustard that are
+// those colours, a sage that is green. Wood, walls, light and grade unchanged.
+const PAL = Q.get('pal') !== '0';
+const BEDC = PAL ? { sheet: [.70, .69, .66], duvet: [.66, .655, .63], pil: [.70, .69, .66], throw: [.27, .105, .062], sage: [.19, .225, .15], sweater: [.40, .27, .075], flap: [.58, .575, .55] }
+  : { sheet: [.62, .60, .55], duvet: [.60, .57, .51], pil: [.64, .62, .57], throw: [.34, .225, .165], sage: [.27, .29, .21], sweater: [.34, .26, .13], flap: [.47, .45, .38] };
 const AMB = { olive: [.26, .247, .208], teal: [.17, .263, .327] };
 // M2 room shell (walk only): [gain on the sun patch's bounce, warm fill strength, fill falloff m]; near-view plaster grit strength
 const SHELL = [2.5, .1, 3], DETAIL = .12, SHELL_U = [];
@@ -640,11 +647,14 @@ const FOLD = { s: 1.28 + 4.17 - .42 }; // the folded-back corner: x + z above th
 function duvetGeo(){
   const xa = -.07, xb = 1.28, za = 2.63, zb = 4.17, D = .3, rr = .05, top = .545, rnd = mulberry32(151);
   const R = Array.from({ length: 22 }, () => ({ x: xa + rnd() * (xb - xa), z: za + .1 + rnd() * (zb - za - .2), a: rnd() * Math.PI, L: .12 + .35 * rnd(), s: .02 + .035 * rnd(), h: (.008 + .016 * rnd()) * (rnd() < .25 ? -1 : 1) }));
+  const pf = (x, z) => { // issue #28 (same as tools/blender/bedwr.py): the down duvet's puff from the edge inward, plus box-stitched baffles
+    const t = clamp(Math.min(x - xa, z - za, zb - z) / .22, 0, 1), q = Math.sqrt(Math.sin(Math.PI * (x - xa) / .32) ** 2 * Math.sin(Math.PI * (z - za) / .31) ** 2);
+    return t * t * (3 - 2 * t) * (.035 + .012 * q); };
   const wr = (x, z) => {
     let h = .01 * Math.sin(5.1 * x + 2.3 * z) * Math.sin(3.7 * z - 1.1 * x + 1);
     for (const r of R){ const dx = x - r.x, dz = z - r.z, ca = Math.cos(r.a), sa = Math.sin(r.a), u = dx * ca + dz * sa, v = -dx * sa + dz * ca; h += r.h * Math.exp(-(v * v) / (r.s * r.s) - (u * u) / (r.L * r.L)); }
     h += .03 * Math.exp(-(((z - 3.05) / .22) ** 2)) * clamp((x - xa) / 1.2, 0, 1) - .012 * Math.exp(-(((z - 3.75) / .25) ** 2));
-    return h * clamp(Math.min(x - xa, z - za, zb - z) / .12, 0, 1);
+    return h * clamp(Math.min(x - xa, z - za, zb - z) / .12, 0, 1) + pf(x, z);
   };
   const g = new THREE.PlaneGeometry(1, 1, 96, 72), P = g.attributes.position;
   for (let i = 0; i < P.count; i++){
@@ -660,7 +670,7 @@ function duvetGeo(){
     if (ex + ez > FOLD.s){ py = Math.min(py, .485); pz = Math.min(pz, zb - .005); } // corner folded back: hidden in the mattress, the flap is drawn on top
     P.setXYZ(i, px, py, pz);
   }
-  g.computeVertexNormals(); g.userData.wr = wr; return g;
+  g.computeVertexNormals(); g.userData.wr = wr; g.userData.pf = pf; return g;
 }
 function pillowGeo(w, h, d, dent = 0){ // squared-off ellipsoid, thinning to the corners
   const g = new THREE.SphereGeometry(1, 40, 20), P = g.attributes.position, sp = (v, e) => Math.sign(v) * Math.abs(v) ** e;
@@ -735,6 +745,21 @@ function buildBedroom(){
   const pfab = (c, rep = 3, side = THREE.DoubleSide, ns = .6) => { const t = LT.clone(); t.repeat.set(rep, rep); t.needsUpdate = true;
     const n = PBR.lN.clone(); n.repeat.set(rep * PBR.weave, rep * PBR.weave); PBR.clones.push(n);
     return r2Pbr({ map: t, color: albedoFor(c, LT), side, normalMap: n, normalScale: new THREE.Vector2(ns, -ns), roughness: .93, metalness: 0 }); };
+  // #28: knit (the throw, the sweater): stockinette, a V of two leaning yarn lobes per stitch, 24 x 32 stitches a tile. One height field gives
+  // the colour map (valleys darker: the yarn's own shadow) and the normal map; without it the folded knits read as felt pads.
+  let KNIT = null;
+  const knitTex = () => { if (KNIT) return KNIT; const S = 512, C = 24, R = 32, hf = new Float32Array(S * S), rnd = mulberry32(281), jit = Array.from({ length: C * R }, () => rnd());
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++){ const cu = x / S * C, cv = y / S * R, ci = Math.floor(cu), cj = Math.floor(cv), u = cu - ci, v = cv - cj; let h = 0;
+      for (const [cx, sg] of [[.3, 1], [.7, -1]]){ const du = u - cx, dv = v - .5, a = sg * .45, ru = du * Math.cos(a) - dv * Math.sin(a), rv = du * Math.sin(a) + dv * Math.cos(a);
+        h = Math.max(h, 1 - (ru / .21) ** 2 - (rv / .62) ** 2); }
+      hf[y * S + x] = Math.max(0, h) ** .6 * (.9 + .2 * jit[(cj % R) * C + (ci % C)]) + .04 * Math.sin(v * Math.PI * 8 + u * 3); }
+    const H = (x, y) => hf[((y + S) % S) * S + ((x + S) % S)];
+    const map = canvasTex(S, S, (g, w, h) => putField(g, w, h, (x, y) => { const k = 255 * (.62 + .38 * Math.min(1, H(x, y))); return [k, k, k]; }));
+    const nor = canvasTex(S, S, (g, w, h) => putField(g, w, h, (x, y) => { const nx = -(H(x + 1, y) - H(x - 1, y)) * 2.2, ny = -(H(x, y + 1) - H(x, y - 1)) * 2.2, l = Math.hypot(nx, ny, 1);
+      return [(nx / l * .5 + .5) * 255, (ny / l * .5 + .5) * 255, (1 / l * .5 + .5) * 255]; }));
+    return KNIT = { map, nor }; };
+  const knit = (c, rep, ns = 1.2) => { const k = knitTex(), t = k.map.clone(), n = k.nor.clone(); t.repeat.set(rep, rep); n.repeat.set(rep, rep); t.needsUpdate = n.needsUpdate = true; PBR.clones.push(t, n);
+    return r2Pbr({ map: t, color: albedoFor(c, k.map), side: THREE.DoubleSide, normalMap: n, normalScale: new THREE.Vector2(ns, -ns), roughness: .97, metalness: 0 }); };
   const pwood = (v = false, alb = ALB.walnut) => wear(r2Pbr({ map: PBR.wD, color: albedoFor(alb, PBR.wD), normalMap: PBR.wN, normalScale: new THREE.Vector2(PBR.wood.n, PBR.wood.n), roughnessMap: PBR.wR, roughness: 1, metalness: 0 }, { boxUv: [PBR.wood.s, v] }));
   // a Poly Haven model's materials rebuilt as r2Pbr (so it gets the PCSS / bounce / AO patch); sk = its AO skip range
   // round 3: no per-model tint. The glTF albedo is sRGB (decoded by the loader), roughness/normal linear; metalness forced to 0
@@ -789,7 +814,7 @@ function buildBedroom(){
   rbox([1.93, .1, 2.56], [1.995, .98, 4.24], headM, .022, B); // pilot: edges wide enough to catch a highlight at walk resolution
   for (let k = 1; k < 7; k++){ const z = 2.56 + k * 1.68 / 7; box([1.926, .16, z - .003], [1.932, .94, z + .003], dark, B); }
   a0 = G.uR2AoN.value;
-  const frameM = pwood(), sheetM = pfab([.62, .60, .55], 4), duvetM = pfab([.60, .57, .51], 3), throwM = pfab([.34, .225, .165], 6), pilM = pfab([.64, .62, .57], 3), sageM = pfab([.27, .29, .21], 4);
+  const frameM = pwood(), sheetM = pfab(BEDC.sheet, 4), duvetM = pfab(BEDC.duvet, 3), throwM = knit(BEDC.throw, 3), pilM = pfab(BEDC.pil, 3), sageM = pfab(BEDC.sage, 4);
   const bookM = plain([.17, .2, .22]), pageM = plain([.66, .62, .52]);
   addAo([-.12, 0, 2.58], [1.94, .5, 4.22]); skip(a0, [frameM, sheetM, duvetM, throwM, pilM, sageM, bookM, pageM]);
   BED.solid.push([-.18, 2.53, 2.0, 4.27]); // the bed, with the duvet's overhang
@@ -797,6 +822,42 @@ function buildBedroom(){
   // round 3 (item 4): frame, mattress, duvet and pillows are modelled in Blender (tools/blender/bed.py -> assets/blender/bed.glb, geometry + UVs only):
   // a bevelled solid-wood frame (legs + rails, UV u along each board's grain, in metres), a mattress rounded 6 cm, a cloth-simulated duvet whose top
   // is pinned to duvetGeo's wr (so the throw, sweater, flap and book still sit on it) and pressure-inflated pillows with a head dent. Materials stay the page's
+  // #28: everything laid on the duvet by formula (the folded-back flap and its rolls, the head fold) is pushed clear of the duvet Blender built. The formula
+  // matches its top to < 1 mm, but at the rounded edges the cloth-simulated duvet bulges up to 6 cm past it, and showed through as white jags.
+  // A 5 cm grid of the duvet's triangles; each vertex within 8 cm of the surface and less than `clr` outside it moves out along the normal. The
+  // duvet is a closed 7 cm shell, so only its outer faces count (up, or away from the bed's middle): a vertex deep in it goes up, not out the bottom.
+  const DRAPE = [];
+  function drapeOn(du){
+    const p = du.geometry.attributes.position, nr = du.geometry.attributes.normal, ix = du.geometry.index, M = du.matrix, NM = new THREE.Matrix3().getNormalMatrix(M);
+    const C = .05, R = .08, cell = new Map(), col = new Map(), key = (i, j, k) => (i * 4096 + j) * 4096 + k, P = [], N = [];
+    for (let i = 0; i < p.count; i++){ P.push(V3(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(M)); N.push(V3(nr.getX(i), nr.getY(i), nr.getZ(i)).applyMatrix3(NM).normalize()); }
+    const T = []; for (let f = 0; f < ix.count; f += 3){ const a = ix.getX(f), b = ix.getX(f + 1), c = ix.getX(f + 2), t = [a, b, c, new THREE.Triangle(P[a], P[b], P[c])]; T.push(t);
+      const lo = [0, 1, 2].map(d => Math.floor((Math.min(P[a].getComponent(d), P[b].getComponent(d), P[c].getComponent(d)) - R) / C) + 2048);
+      const hi = [0, 1, 2].map(d => Math.floor((Math.max(P[a].getComponent(d), P[b].getComponent(d), P[c].getComponent(d)) + R) / C) + 2048);
+      for (let i = lo[0]; i <= hi[0]; i++) for (let j = lo[1]; j <= hi[1]; j++) for (let k = lo[2]; k <= hi[2]; k++){ const q = key(i, j, k); (cell.get(q) || cell.set(q, []).get(q)).push(t); }
+      if (N[a].y + N[b].y + N[c].y > .9) for (let i = lo[0]; i <= hi[0]; i++) for (let k = lo[2]; k <= hi[2]; k++){ const q = key(i, 0, k); (col.get(q) || col.set(q, []).get(q)).push(t); } } // up-facing, by column
+    const cp = V3(), best = V3(), n = V3(), bc = V3(), v = V3(), inv = new THREE.Matrix4();
+    let moved = 0; const ray = new THREE.Ray(V3(), V3(0, -1, 0)), hit = V3();
+    for (const [m, clr, mode] of DRAPE){ m.updateMatrix(); inv.copy(m.matrix).invert(); const q = m.geometry.attributes.position;
+      if (mode === 'sit'){ for (let i = 0; i < q.count; i++){ v.set(q.getX(i), q.getY(i), q.getZ(i)).applyMatrix4(m.matrix); // built from y = 0: lift onto the top
+          const ts = col.get(key(Math.floor(v.x / C) + 2048, 0, Math.floor(v.z / C) + 2048)); ray.origin.set(v.x, 2, v.z); let top = -1;
+          if (ts) for (const t of ts) if (ray.intersectTriangle(t[3].a, t[3].b, t[3].c, false, hit)) top = Math.max(top, hit.y);
+          v.y += (top > 0 ? top : .545) + clr; v.applyMatrix4(inv); q.setXYZ(i, v.x, v.y, v.z); moved++; }
+        q.needsUpdate = true; m.geometry.computeBoundingSphere(); continue; }
+      for (let i = 0; i < q.count; i++){ v.set(q.getX(i), q.getY(i), q.getZ(i)).applyMatrix4(m.matrix); // first up: the duvet's top straight above or below
+        const ts = col.get(key(Math.floor(v.x / C) + 2048, 0, Math.floor(v.z / C) + 2048)); if (!ts) continue; ray.origin.set(v.x, 2, v.z); let top = -1;
+        for (const t of ts) if (ray.intersectTriangle(t[3].a, t[3].b, t[3].c, false, hit)) top = Math.max(top, hit.y);
+        if (top > v.y - .07 && v.y < top + clr){ v.y = top + clr; v.applyMatrix4(inv); q.setXYZ(i, v.x, v.y, v.z); moved++; } }
+      for (let pass = 0; pass < 2; pass++) for (let i = 0; i < q.count; i++){ v.set(q.getX(i), q.getY(i), q.getZ(i)).applyMatrix4(m.matrix); // then out, off the rounded edges
+        const ts = cell.get(key(Math.floor(v.x / C) + 2048, Math.floor(v.y / C) + 2048, Math.floor(v.z / C) + 2048)); if (!ts) continue;
+        const ox = v.x - Math.min(Math.max(v.x, .2), 1.2), oz = v.z - Math.min(Math.max(v.z, 2.8), 4.0); // outward from the bed's middle
+        let bd = R, bt = null; for (const t of ts){ const fn = N[t[0]]; if (fn.y < .3 && fn.x * ox + fn.z * oz <= 0) continue; t[3].closestPointToPoint(v, cp); const d = cp.distanceTo(v); if (d < bd){ bd = d; bt = t; best.copy(cp); } }
+        if (!bt) continue; bt[3].getBarycoord(best, bc); n.set(0, 0, 0).addScaledVector(N[bt[0]], bc.x).addScaledVector(N[bt[1]], bc.y).addScaledVector(N[bt[2]], bc.z).normalize();
+        const sd = v.clone().sub(best).dot(n); if (sd >= clr) continue;
+        v.copy(best).addScaledVector(n, clr); v.applyMatrix4(inv); q.setXYZ(i, v.x, v.y, v.z); moved++; }
+      q.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere(); }
+    return moved;
+  }
   const dg = duvetGeo(); delete frameM.userData.boxUv;
   { const pil = { bed_pillow1: [1.67, 2.98, [0, 0, .26]], bed_pillow2: [1.68, 3.68, [0, .06, .1]], bed_cushion: [1.5, 3.33, [.1, .3, .3]] };
     PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/bed.json', g => {
@@ -805,15 +866,11 @@ function buildBedroom(){
         if (o.name.startsWith('bed_pillow') || o.name === 'bed_cushion'){ for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / 1.65, uv.getY(i) / 1.65); // the duvet's weave scale
           geo.computeBoundingBox(); const [x, z, r] = pil[o.name]; o.rotation.set(...r); o.position.set(x, .505 - geo.boundingBox.min.y, z); } // bottom on the sheet (top .5), 5 mm sunk
         o.material = { bed_frame: frameM, bed_mattress: sheetM, bed_duvet: duvetM, bed_cushion: sageM }[o.name] || pilM; o.castShadow = o.receiveShadow = true; o.material.side = THREE.DoubleSide; B.add(o); }
+      { const du = B.children.find(o => o.name === 'bed_duvet'); if (du) B.userData.drapeMoved = drapeOn(du); }
       res(); }, undefined, () => rej(new Error('model failed: bed.glb')))));
   }
-  const fold = [[1.28, .40, 2.53], [1.28, .53, 2.6], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75]].map(v => V3(...v));
-  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fold), 48, .03, 10), duvetM, B);
-  // issue #15: the throw over the foot is cloth-simulated in Blender on bed.glb's duvet / mattress / frame (tools/blender/bedtop.py ->
-  // assets/blender/bedtop.glb, world frame, 12 mm thick, inner 8 cm pinned on the duvet, 12,956 tris); it replaced a procedural flat strip + hem tubes.
-  PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/bedtop.json', g => {
-    for (const o of [...g.scene.children]) if (o.isMesh){ o.material = throwM; o.castShadow = o.receiveShadow = true; B.add(o); }
-    res(); }, undefined, () => rej(new Error('model failed: bedtop.glb')))));
+  const fold = [[1.28, .40, 2.53], [1.28, .53, 2.6], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75]].map(v => V3(v[0], v[1] + dg.userData.pf(Math.min(v[0], 1.28), v[2]), v[2])); // #28: rides on the puff
+  DRAPE.push([mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fold), 48, .03, 10), duvetM, B), .003]);
   { // issue #15: a paperback left open face down: one extruded cross-section (x across the spread, y up) for the page block and one for the
     // cover. The open pages sag onto the duvet away from the gutter and rise to it; the block is thicker toward the spine; a 6 mm round on
     // the spine instead of a crease; the cover overhangs the pages by 4-5 mm all round, so their cream edge shows under it.
@@ -837,28 +894,35 @@ function buildBedroom(){
     const top = (x, z) => .545 + wr(x, z);
     const flap = sheetGeo(14, 14, (u, v) => { const w = u * (1 - v), x = A[0] + (F1[0] - A[0]) * w + (F2[0] - A[0]) * v * 1, z = A[1] + (F1[1] - A[1]) * w + (F2[1] - A[1]) * v;
       const r = Math.hypot(x - A[0], z - A[1]); const ef = Math.min(1, v * 5) * Math.min(1, u * 5); return [x, top(x, z) + .016 + (.016 + .034 * (w + v) ** 1.5) * Math.sqrt(ef) + .004 * Math.sin(r * 21 + v * 4) * (1 - u) + .003 * Math.sin(x * 31 - z * 17), z]; }, [0, 1, 0]);
-    const linM = fab([.47, .45, .38], 4); mesh(flap, linM, B);
+    const linM = fab(BEDC.flap, 4); DRAPE.push([mesh(flap, linM, B), .004]);
     const fy = (x, z, u) => top(x, z) + .016; // the flap's free edges: rounded, as thick as the duvet
     const eg = [[A, F1], [A, F2]].map(([p, q]) => { const pts = []; for (let k = 0; k <= 16; k++){ const t = k / 16, x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t; pts.push(V3(x, fy(x, z, t), z)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .017, 8); });
-    mesh(mergeG(eg), linM, B);
+    DRAPE.push([mesh(mergeG(eg), linM, B), .003]);
     const roll = []; for (let k = 0; k <= 8; k++){ const t = k / 8, x = F1[0] + (F2[0] - F1[0]) * t, z = F1[1] + (F2[1] - F1[1]) * t; roll.push(V3(x + .012, .5 + Math.max(0, top(x, z) - .5) * .5 + .045 + .004 * Math.sin(t * 9), z + .012)); }
     roll[0].y += .012; roll[8].y += .004;
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(roll), 32, .042, 12), duvetM, B);
+    DRAPE.push([mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(roll), 32, .042, 12), duvetM, B), .003]);
   }
-  { // a mustard sweater dropped on the room-side corner: body flat on the duvet, rolling over the edge, one sleeve hanging, one folded across
-    const wr = dg.userData.wr, swM = fab([.34, .26, .13], 7), x0 = .40, x1 = .74, zt = 3.98, ze = 4.17, R = .062, H = .25;
-    const path = v => { const Lt = ze - zt, La = Math.PI / 2 * R, s = v * (Lt + La + H); // along: top, over the rounded edge, down the side
-      if (s < Lt) return [zt + s, .545, 0];
-      if (s < Lt + La){ const a = (s - Lt) / R; return [ze + R * Math.sin(a), .545 - R * (1 - Math.cos(a)), a]; }
-      return [ze + R + (s - Lt - La) * .12, .545 - R - (s - Lt - La), Math.PI / 2]; };
-    const sw = sheetGeo(24, 30, (u, v) => { const [z, y, a] = path(v), x = x0 + (x1 - x0) * u + .025 * Math.sin(v * 5 + u * 2) * v, n = .009 * Math.sin(u * 19 + v * 7) * Math.sin(v * 9 + 1) + .005 * Math.sin(u * 47);
-      const lift = .014 + (a === 0 ? wr(Math.min(x, 1.28), Math.min(z, 4.17)) : 0); return [x, y + (lift + n) * Math.cos(a), z + (.014 + n) * Math.sin(a)]; }, [0, 1, 1]);
-    mesh(sw, swM, B).name = 'bed_sweater';
-    const hang = [[.72, .565, 4.04], [.75, .562, 4.16], [.77, .5, 4.25], [.78, .38, 4.272], [.79, .27, 4.276]].map(v => V3(...v));
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hang), 24, .032, 10), swM, B);
-    at(mesh(new THREE.CylinderGeometry(.028, .026, .04, 10), swM, B), .79, .255, 4.276);
-    const fold = [[.43, .566, 4.06], [.46, .568, 3.99], [.53, .57, 3.95], [.62, .571, 3.94]].map(v => V3(...v)); // the other sleeve folded back across the body
-    const fg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fold), 16, .028, 10); fg.translate(0, -.57, 0); fg.scale(1, .45, 1); fg.translate(0, .58, 0); mesh(fg, swM, B);
+  { // #28: a knit throw folded in four across the foot, and a sweater folded on it. They replace a cloth-simulated throw hanging over the foot
+    // edge and a flat hand-shaped sweater: close to, the 2 cm sim crumpled into spikes and the duvet showed through both (two fixes failed).
+    // Each is a soft slab: built from y = 0 with half-round folds (radius h/2), a top that bulges and sags a little, the layers stepped at
+    // the cut ends; drapeOn then sits every vertex on the duvet's real top ('sit'), so it bends with the duvet instead of floating on it.
+    const slab = (w, d, h, nx, nz, uvS, f) => { const g = new THREE.BoxGeometry(w, h, d, nx, 6, nz), p = g.attributes.position, nr = g.attributes.normal, uv = g.attributes.uv, r = h / 2, q = V3(), P = V3(), n = V3();
+      for (let i = 0; i < p.count; i++){ P.set(p.getX(i), p.getY(i), p.getZ(i));
+        q.set(Math.min(Math.max(P.x, -w / 2 + r), w / 2 - r), 0, Math.min(Math.max(P.z, -d / 2 + r), d / 2 - r)); n.subVectors(P, q);
+        const L = n.length() || 1; n.multiplyScalar(1 / L); P.copy(q).addScaledVector(n, r); f(P, n);
+        p.setXYZ(i, P.x, P.y + r, P.z); nr.setXYZ(i, n.x, n.y, n.z); // analytic normals: no seams where the box's faces met
+        const a = Math.abs(n.y) > .7 ? [P.x, P.z] : Math.abs(n.x) > Math.abs(n.z) ? [P.z, P.y] : [P.x, P.y]; uv.setXY(i, a[0] / uvS, a[1] / uvS); }
+      return g; };
+    const TH = .036, th = slab(.40, 1.36, TH, 24, 70, 1.4, (P, n) => {
+      if (n.y > .2) P.y += (.006 * Math.sin(P.z * 9 + 1) * Math.sin(P.x * 11 + 2) + .003 * Math.sin(P.z * 23 + P.x * 5) - .006 * (P.x / .2) ** 2) * n.y; // soft, uneven top, lower at the folds
+      P.x += .007 * Math.sin(P.z * 6 + 2) * Math.sign(P.x) * Math.min(1, Math.abs(n.x) + .3);    // the folds are not ruler-straight
+      if (Math.abs(P.z) > .66){ const k = Math.floor((P.y + TH / 2) / (TH / 4)); P.z += Math.sign(P.z) * .006 * ((k % 2) - .5); } }); // four layers at the cut ends
+    const thM = at(mesh(th, throwM, B), .245, 0, 3.40); thM.rotation.y = .025; thM.name = 'bed_throw'; DRAPE.push([thM, .002, 'sit']);
+    const swM = knit(BEDC.sweater, 2.2), SH = .05, sw = slab(.29, .26, SH, 30, 28, .45, (P, n) => {
+      if (n.y > .2) P.y += (-.005 * Math.exp(-(((P.z + .03) / .012) ** 2)) + .003 * Math.sin(P.x * 17) * Math.sin(P.z * 13)) * n.y; // the sleeve fold line across the back
+      if (P.x < -.11) P.x += .0018 * Math.sin(P.z * 380);                        // the ribbed hem along the front fold
+      P.z += .006 * Math.sin(P.x * 9 + 1) * Math.sign(P.z) * Math.abs(n.z); });
+    const swm = at(mesh(sw, swM, B), .25, 0, 3.86); swm.rotation.y = -.14; swm.name = 'bed_sweater'; DRAPE.push([swm, .002 + TH, 'sit']);
   }
   { // wool rug under the bed's lower two-thirds, showing on both sides; fringe at the two short (z) ends
     const rx0 = -.8, rx1 = 1.32, rz0 = 2.0, rz1 = 4.8;
@@ -2224,12 +2288,17 @@ void main(){
   gl_FragColor=vec4(oetf(aces(uExpo*col)),1.);
 }`;
 const gradeQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: gradeU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: GRADE_FS }));
+// round 5 (issue #26), walk only: the walk view read murky next to real bedroom photos (whites grey-green, flat blacks). ?grade=0|1|2 (default 2, picked from the 3-level sheet; 0 = before):
+// g = [exposure (linear gain), S-curve amount, black point], wb = linear white balance. The fixed frame's post keeps uWG.w = 0 (parity 0).
+const WGRADES = [{ g: [1, 0, 0], wb: [1, 1, 1] }, { g: [1.15, .25, .02], wb: [1, .985, .99] }, { g: [1.3, .4, .035], wb: [1.02, .975, .975] }];
+const WGRADE = WGRADES[Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('grade') || 2)))];
 const postU = {
   uTex: { value: ldrRT.texture }, uRes: { value: new THREE.Vector2(W, H) }, uThr: { value: LOOK.haloThr }, uStr: { value: LOOK.haloStr },
   uHaloR: { value: LOOK.haloR }, uVig: { value: LOOK.vig }, uLift: { value: LOOK.lift }, uGrain: { value: LOOK.grain }, uTint: { value: V3(...LOOK.haloTint) }, uSeed: { value: 0 }, uSplit: { value: LOOK.split },
+  uWG: { value: new THREE.Vector4(1, 0, 0, 0) }, uWB: { value: V3(1, 1, 1) },
 };
 const POST_FS = `
-uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;
+uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;uniform vec4 uWG;uniform vec3 uWB;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float bp(vec2 uv){return clamp((lum(textureLod(uTex,uv,0.).rgb)-uThr)/(1.-uThr),0.,1.);}
 // integer hash of (pixel, frame): no pattern, nothing slides between frames
@@ -2243,6 +2312,7 @@ void main(){
       float inb=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); acc+=w*bp(q)*inb;ws+=w; } }
   float h=acc/ws;
   c=1.-(1.-c)*(1.-uTint*uStr*h);
+  if(uWG.w>.5){ c=pow(pow(c,vec3(2.2))*uWG.x*uWB,vec3(1./2.2)); c=clamp((c-uWG.z)/(1.-uWG.z),0.,1.); c=mix(c,c*c*(3.-2.*c),uWG.y); } // walk only (#26): exposure, white balance, black point, S-curve
   float r=length(uv-.5)*2./1.4142136;c*=1.-uVig*smoothstep(.35,1.,r);
   c=uLift+(1.-uLift)*c;
   { float l=lum(c); c+=uSplit*(vec3(-.010,.001,.014)*(1.-smoothstep(.04,.45,l))+vec3(.012,.003,-.012)*smoothstep(.40,.90,l)); }
@@ -2370,7 +2440,7 @@ function walkResize(){
     wLdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false });
     wGradeU = { ...gradeU, uScene: { value: wRT.texture }, uRes: { value: new THREE.Vector2() }, uCam: { value: new THREE.Vector3() },
       uInvProj: { value: wcam.projectionMatrixInverse }, uCamRot: { value: new THREE.Matrix3() }, uSeed: postU.uSeed };
-    wPostU = { ...postU, uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() } };
+    wPostU = { ...postU, uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() }, uWG: { value: new THREE.Vector4(...WGRADE.g, 1) }, uWB: { value: V3(...WGRADE.wb) } };
     wGradeQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wGradeU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: GRADE_WALK_FS }));
     wPostQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wPostU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: POST_FS }));
   } else { wRT.setSize(w, h); wLdr.setSize(w, h); }

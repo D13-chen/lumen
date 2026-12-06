@@ -94,18 +94,10 @@ log("bed_mattress tris", tris(mat))
 # ---------------------------------------------------------------- duvet (cloth)
 def rbox_collider(name, a, b, r):
     o = box_obj(name, a, b); bevel(o, r, 4); o.modifiers.new("col", "COLLISION"); o.collision.thickness_outer = .004; o.collision.cloth_friction = 20; return o
-T = .03  # duvet thickness: the solidify goes downward, so the sim surface is the duvet's outside -> colliders grown by T
+T = .07  # issue #28: 3 -> 7 cm, a down duvet's edge. duvet thickness: the solidify goes downward, so the sim surface is the duvet's outside -> colliders grown by T
 c_mat = rbox_collider("col_mattress", (-.07 - T, .32, 2.63 - T), (1.92 + T, .5 + T - .005, 4.17 + T), .06 + T)
 c_rail = rbox_collider("col_rail", (-.075 - T, .16, 2.625 - T), (1.94 + T, .32 + T, 4.175 + T), .004 + T * .5)
-# the throw (page: throwGeo) hangs over the duvet on the x- side, z 2.72..4.08: its inner face is x = -.138 - .012 k for y = .5 - .25 k
-# (fold bulges only go further out). The real throw would press the duvet's side folds in, so a collider with that face slides in from
-# outside after the overhang has fallen (frames 40-70): no fold of the duvet can bulge out through the throw (2026-12-02 poke 6 mm, z 3.55)
-TG = .002  # collider face this far inside the throw; with thickness_outer + distance_min the duvet stays >= ~1 cm inside the throw
-th_x = lambda y: -.138 - .012 * (.5 - y) / .25 + TG
-_tp = [B(x, y, z) for y in (.1, .5) for z in (2.70, 4.10) for x in (th_x(y), -.6)]
-_bm = bmesh.new(); _vs = [_bm.verts.new(q) for q in _tp]; bmesh.ops.convex_hull(_bm, input=_vs); _me = bpy.data.meshes.new("col_throw"); _bm.to_mesh(_me); _bm.free()
-c_thr = link(bpy.data.objects.new("col_throw", _me)); recalc(c_thr); c_thr.modifiers.new("col", "COLLISION"); c_thr.collision.thickness_outer = .004; c_thr.collision.cloth_friction = 5
-c_thr.location.x = -.35; c_thr.keyframe_insert("location", frame=40); c_thr.location.x = 0; c_thr.keyframe_insert("location", frame=70)
+# (#28: the throw is now folded on top, so the collider that kept the duvet's foot folds inside the old hanging throw is gone)
 D, STEP = .3, .02
 x0, x1, z0, z1 = XA - D, XB, ZA - D, ZB + D
 nx, nz = round((x1 - x0) / STEP), round((z1 - z0) / STEP)
@@ -131,7 +123,7 @@ for p in duv.data.polygons:
     for li in p.loop_indices: uvl.data[li].uv = uvs[duv.data.loops[li].vertex_index]
 vg = duv.vertex_groups.new(name="pin"); vg.add(pin, 1.0, "REPLACE")
 cl = duv.modifiers.new("cloth", "CLOTH"); s = cl.settings
-s.quality = 8; s.mass = .6; s.air_damping = 2; s.tension_stiffness = 20; s.compression_stiffness = 20; s.shear_stiffness = 8; s.bending_stiffness = 3
+s.quality = 8; s.mass = .6; s.air_damping = 2; s.tension_stiffness = 20; s.compression_stiffness = 20; s.shear_stiffness = 8; s.bending_stiffness = 8  # #28: 3 -> 8, broad folds (3 crumpled the hang into spikes)
 s.tension_damping = 8; s.compression_damping = 8; s.bending_damping = .8; s.vertex_group_mass = "pin"; s.pin_stiffness = 1
 cs = cl.collision_settings; cs.collision_quality = 4; cs.distance_min = .004; cs.use_self_collision = False
 NF = 90; cl.point_cache.frame_start = 1; cl.point_cache.frame_end = NF
@@ -141,11 +133,12 @@ bake(duv); duv.vertex_groups.clear()
 zs = sorted(v.co.z for v in duv.data.vertices); N = len(zs)
 log("duvet sim y percentiles 0/1/5/50/100%", [round(zs[min(N - 1, int(N * q))], 3) for q in (0, .01, .05, .5, 1)], "below .1:", sum(z < .1 for z in zs))
 log("bed_duvet tris after sim", tris(duv))
-n = decimate(duv, 9000); log("bed_duvet tris after decimate", n)
+sm = duv.modifiers.new("sm", "SMOOTH"); sm.factor = .5; sm.iterations = 4; sm.vertex_group = ""; bake(duv)  # #28: the sim's 2 cm crinkles
+n = decimate(duv, 14000); log("bed_duvet tris after decimate", n)  # #28: 9000 -> 14000 (the hang's folds went to spikes)
 so = duv.modifiers.new("sol", "SOLIDIFY"); so.thickness = T; so.offset = -1; so.use_rim = True; so.use_even_offset = False; bake(duv); smooth(duv, 70)
 log("bed_duvet tris after solidify", tris(duv))
 lo = min((duv.matrix_world @ v.co).z for v in duv.data.vertices); log("bed_duvet lowest y", round(lo, 3)); assert lo > .05, "duvet solidify spiked below the floor"
-for c in (c_mat, c_rail, c_thr): bpy.data.objects.remove(c)
+for c in (c_mat, c_rail): bpy.data.objects.remove(c)
 
 # ---------------------------------------------------------------- pillows (pressure cloth, no gravity, a head pressed in)
 def subdiv_box(name, w, d, t, step):
@@ -199,9 +192,9 @@ def pillow(name, w, d, dent, dent_at=(0, 0), seed_frames=40, pressure=3.5, rest=
     log(name, "tris sim", n0, "-> decimated", n, "size m", round(o.dimensions.x, 3), round(o.dimensions.y, 3), round(dz, 3))
     return o
 # Blender x = three x (pillow width .44), Blender y = -three z (length .66): the page rotates/places them as before
-p1 = pillow("bed_pillow1", .46, .68, .03, (-.03, .06))
-p2 = pillow("bed_pillow2", .46, .68, .04, (.02, -.05))
-p3 = pillow("bed_cushion", .38, .38, None, pressure=5)
+p1 = pillow("bed_pillow1", .46, .68, .03, (-.03, .06), pressure=6, rest=.025)  # issue #28: fuller (3.5 -> 6, rest .04 -> .025)
+p2 = pillow("bed_pillow2", .46, .68, .04, (.02, -.05), pressure=6, rest=.025)
+p3 = pillow("bed_cushion", .38, .38, None, pressure=7)
 
 # ---------------------------------------------------------------- export
 bpy.ops.object.select_all(action="DESELECT")
