@@ -80,6 +80,7 @@ const ALB = { wall: [.60, .55, .47], floor: [.19, .16, .135], walnut: [.22, .14,
 // one beige family, which reads painted. Now: bedding a clean, slightly cool white apart from the wall, terracotta and mustard that are
 // those colours, a sage that is green. Wood, walls, light and grade unchanged.
 const PAL = Q.get('pal') !== '0';
+const ART = Q.get('art') === '1'; // #46 comparison only: the two prints over the bed as a misty-ridge photograph and a pencil botanical study (default: the flat cut-paper pair)
 const BEDC = PAL ? { sheet: [.70, .69, .66], duvet: [.66, .655, .63], pil: [.70, .69, .66], throw: [.27, .105, .062], sage: [.19, .225, .15], sweater: [.40, .27, .075] }
   : { sheet: [.62, .60, .55], duvet: [.60, .57, .51], pil: [.64, .62, .57], throw: [.34, .225, .165], sage: [.27, .29, .21], sweater: [.34, .26, .13] };
 const AMB = { olive: [.26, .247, .208], teal: [.17, .263, .327] };
@@ -769,7 +770,7 @@ function buildBedroom(){
     if (q.transparent){ m.transparent = true; m.opacity = q.opacity; m.depthWrite = false; m.side = THREE.FrontSide; o.castShadow = false; } // glTF BLEND glass (clock face, frame glass): keep it see-through
     m.userData.ph = { model: name, mat: q.name, map: q.map && q.map.colorSpace, rough: q.roughnessMap && q.roughnessMap.colorSpace, nor: q.normalMap && q.normalMap.colorSpace,
       metalWas: q.metalness, metalMapWas: !!q.metalnessMap, vcol: !!o.geometry.attributes.color };
-    if (PAL && q.name === 'modern_arm_chair_01_pillow') m = pfab([.13, .12, .105], 9); // #28 ?pal: the cushions' map averages linear .006 (blacker than
+    if (PAL && q.name === 'modern_arm_chair_01_pillow') m = pfab([.21, .19, .16], 9); // #28 ?pal: the cushions' map averages linear .006 (blacker than
     // velvet: a hole in the dark reading corner) and brightened it showed stains; charcoal (.05) still read as a hole in this corner, so the room's woven fabric in a warm grey wool
     if (name === 'side_table_01') wear(m); if (PBR.env) m.envMap = PBR.env; m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
   PBR.calWood = r2Pbr({ color: lin(ALB.walnut), roughness: .8, metalness: 0, side: THREE.DoubleSide }); // audit only: a model painted with the hand-made walnut's albedo
@@ -1084,7 +1085,7 @@ function buildBedroom(){
 
   // ---- reading corner: armchair angled toward the room, a throw on its arm, a floor lamp behind it (off)
   a0 = G.uR2AoN.value;
-  const chT = pfab([.52, .47, .38], 5);
+  const chT = PAL ? knit([.42, .385, .31], 2.5) : pfab([.52, .47, .38], 5); // #48 ?pal: an oatmeal knit (the plain beige linen read as a paper towel over the arm)
   addAo([-1.92, 0, 3.5], [-1.05, .8, 4.3], .22); skip(a0, [chT]); const chSk = [a0, G.uR2AoN.value];
   walkAo([-1.88, .03, 3.54], [-1.08, .42, 4.26], .2);
   const ch = new THREE.Group(); at(ch, -1.42, 0, 3.88); ch.rotation.y = .35; B.add(ch); // x -1.5 -> -1.42 (round 3): the new chair is deeper, its back corner kept 5 cm off the window wall
@@ -1196,9 +1197,14 @@ function buildBedroom(){
     const rose = at(mesh(new THREE.CylinderGeometry(.024, .026, .012, 20), csM, B), X, H, Z - .006); rose.rotation.x = Math.PI / 2;
     at(toteHk, X, H + .01, Z - .012 - .11); toteHk.rotation.y = Math.PI; B.add(toteHk); }
   const toteM = fab([.45, .40, .32], 4), tg = at(new THREE.Group(), 0, -.217, .02); tg.rotation.set(0, .07, .035); toteHk.add(tg);
-  const tr = []; for (let r = 0; r <= 8; r++){ const t = r / 8, y = -.34 * t, hd = .025 + .025 * t, bul = 1 + .05 * Math.sin(Math.PI * t * .9), ring = [];
-    for (let i = 0; i < 28; i++){ const a = i / 28 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), xn = Math.sign(ca) * Math.abs(ca) ** .25;
-      ring.push([.12 * xn * bul, y + (r === 8 ? .004 * Math.sin(a * 3) - .012 * (1 - xn * xn) : 0), hd * Math.sign(sa) * Math.abs(sa) ** .4 + .004 * Math.sin(ca * 6) * t]); }
+  // #42: it read as a stiff paper bag; now the cloth hangs from the straps: the mouth sags between them and its outer corners droop, two
+  // drag folds run from each strap root toward the middle, the mouth is pulled a little narrow and the weight bellies the bottom
+  const tr = [], RW = 24; for (let r = 0; r <= RW; r++){ const t = r / RW, y = -.34 * t, hd = .025 + .025 * t, bul = (1 + .05 * Math.sin(Math.PI * t * .9)) * (.93 + .07 * Math.min(1, t / .3)), ring = [];
+    for (let i = 0; i < 40; i++){ const a = i / 40 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), xn = Math.sign(ca) * Math.abs(ca) ** .25, x = .12 * xn * bul, ax = Math.abs(x);
+      let yy = y + (r === RW ? .004 * Math.sin(a * 3) - .012 * (1 - xn * xn) : 0);
+      const top = Math.max(0, 1 - t / .22); yy -= top * (.009 * Math.max(0, 1 - (x / .07) ** 2) + .016 * Math.max(0, (ax - .07) / .05) ** 1.5); // sag between the straps, corners droop
+      const fx = .07 * (1 - Math.min(1, t / .5)), fold = Math.exp(-(((ax - fx) / .022) ** 2)) * Math.max(0, 1 - t / .6) * Math.min(1, t / .06); // drag folds
+      ring.push([x, yy, hd * Math.sign(sa) * Math.abs(sa) ** .4 * (1 + .25 * Math.max(0, (t - .6) / .4)) + .004 * Math.sin(ca * 6) * t + Math.sign(sa) * .015 * fold]); }
     tr.push(ring); }
   mesh(loftGeo(tr), toteM, tg);
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tr[0].map(p => V3(p[0], p[1] - .003, p[2])), true), 56, .0032, 6), toteM, tg); // hemmed rim
@@ -1278,8 +1284,26 @@ function buildBedroom(){
       g.lineWidth = 2.5; g.beginPath(); g.moveTo(150, 125); g.lineTo(168, 108); g.stroke();
       g.beginPath(); g.ellipse(118, 106, 20, 13, -.2, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(134, 94, 9, 0, Math.PI * 2); g.fill();
       g.beginPath(); g.moveTo(142, 92); g.lineTo(151, 95); g.lineTo(142, 97); g.fill(); g.beginPath(); g.moveTo(102, 108); g.lineTo(80, 118); g.lineTo(100, 100); g.fill(); }, [1, 1]);
+    const artA = !ART ? null : canvasTex(200, 256, (g, w, h) => { // a warm-toned black-and-white photograph: four ridges fading into mist, film grain
+      const rn = mulberry32(5), nz = vnoise(w, 1, 9, 1, 4, 401), nz2 = vnoise(w, 1, 23, 1, 3, 409), L = [[100, 34, 168, .3], [134, 36, 134, .22], [168, 40, 92, .12], [214, 44, 46, 0]];
+      const prof = L.map(([b, am], k) => { const n = vnoise(w, 1, 3 + k, 1, 4, 421 + k * 7); return Float32Array.from({ length: w }, (_, x) => b - am * (.5 + 2.2 * (n[x] - .5))); });
+      putField(g, w, h, (x, y) => { let v = 206 - 18 * (1 - y / 120) + 6 * Math.max(0, (y - 70) / 50); // sky: a little darker at the top
+        for (let k = 0; k < L.length; k++){ const t = y - prof[k][x]; if (t < 0) continue; const [, , val, mist] = L[k]; v = val + (v - val) * mist * Math.exp(-t / 14) + (k === 3 ? 10 * nz2[(x + y * 3) % w] : 0); }
+        v += (rn() - .5) * 14; const e = 1 - .18 * (((x / w - .5) * 2) ** 2 + ((y / h - .5) * 2) ** 2) / 2; v *= e; // grain, a slight vignette
+        return [v, v * .975, v * .93]; }); }, [1, 1]);
+    const artB = !ART ? null : canvasTex(200, 200, (g, w, h) => { paper(g, w, h, 97); // a pencil study of a leafy stem on cream paper
+      const rn = mulberry32(12); g.lineCap = 'round'; const pen = (a, lw) => { g.strokeStyle = `rgba(52,46,38,${Math.min(1, a * 1.6)})`; g.lineWidth = lw * 1.6; };
+      const st = [[104, 186], [100, 150], [96, 112], [100, 74], [110, 38], [118, 20]];
+      for (let r = 0; r < 2; r++){ pen(.55, 1.1); g.beginPath(); g.moveTo(st[0][0] + r * .6, st[0][1]); for (let i = 1; i < st.length; i++) g.lineTo(st[i][0] + r * .6 + (rn() - .5) * .8, st[i][1]); g.stroke(); }
+      for (const [i, sd, len, ang] of [[1, -1, 40, -.5], [1, 1, 34, .3], [2, -1, 36, -.8], [2, 1, 42, .55], [3, -1, 30, -.9], [3, 1, 28, .75], [4, -1, 20, -.5], [4, 1, 18, .9]]){
+        const [x0, y0] = st[i], a = -Math.PI / 2 + sd * (1.1 - ang * .3), ca = Math.cos(a), sa = Math.sin(a), nx = -sa, ny = ca, wd = len * .28;
+        const tip = [x0 + ca * len, y0 + sa * len], m1 = [x0 + ca * len * .5 + nx * wd, y0 + sa * len * .5 + ny * wd], m2 = [x0 + ca * len * .5 - nx * wd, y0 + sa * len * .5 - ny * wd];
+        for (let r = 0; r < 2; r++){ const j = () => (rn() - .5) * 1.2; pen(.5, .9); g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(m1[0] + j(), m1[1] + j(), tip[0], tip[1]); g.quadraticCurveTo(m2[0] + j(), m2[1] + j(), x0, y0); g.stroke(); }
+        pen(.35, .7); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x0 + ca * len * .85, y0 + sa * len * .85); g.stroke(); // midrib
+        pen(.16, .6); for (let k = 0; k < 9; k++){ const t = .2 + k * .07, px = x0 + ca * len * t, py = y0 + sa * len * t; g.beginPath(); g.moveTo(px, py); g.lineTo(px + nx * wd * .55 + ca * 2, py + ny * wd * .55 + sa * 2); g.stroke(); } } // hatching on one half
+      pen(.4, .8); g.beginPath(); for (let x = 70; x < 132; x += 3) g.lineTo(x, 192 + Math.sin(x * .9) * 1.6 + (rn() - .5)); g.stroke(); }, [1, 1]); // the pencilled caption
     const fM = r2Mat({ color: lin(ALB.frame) }), mM = r2Mat({ color: lin(ALB.mat) }), b0 = G.uR2AoN.value, pms = [];
-    for (const [zc, yc, w, h, tex, tw, th] of [[3.02, 1.47, .3, .37, pA, .19, .243], [3.56, 1.43, .25, .25, pB, .16, .16]]){
+    for (const [zc, yc, w, h, tex, tw, th] of [[3.02, 1.47, .3, .37, artA || pA, .19, .243], [3.56, 1.43, .25, .25, artB || pB, .16, .16]]){
       const z0 = zc - w / 2, z1 = zc + w / 2, y0 = yc - h / 2, y1 = yc + h / 2, t = .022, X = 1.997 - .025;
       box([X, y0, z0], [1.997, y0 + t, z1], fM, B); box([X, y1 - t, z0], [1.997, y1, z1], fM, B); box([X, y0 + t, z0], [1.997, y1 - t, z0 + t], fM, B); box([X, y0 + t, z1 - t], [1.997, y1 - t, z1], fM, B);
       box([1.997 - .016, y0 + t, z0 + t], [1.997, y1 - t, z1 - t], mM, B);
@@ -1358,11 +1382,16 @@ function buildBedroom(){
     const rk = new THREE.Group(); at(rk, SX, SY, 5.59); B.add(rk); box([-.016, -.026, -.004], [.016, .026, .004], plain([.66, .63, .56]), rk);
     const PX = .1, PZ = 2.9, PY = 2.48;
     at(mesh(new THREE.CylinderGeometry(.05, .055, .025, 32), plain([.62, .59, .53]), B), PX, 3.1875, PZ);
-    at(mesh(new THREE.CylinderGeometry(.0035, .0035, 3.175 - PY - .1, 6), dark, B), PX, (3.175 + PY + .1) / 2, PZ);
-    BED.pendM = r2Mat({ color: lin([.50, .52, .44]), side: THREE.DoubleSide });
-    const sh = lathe([[.018, .1], [.03, .09], [.05, .07], [.1, .03], [.16, .002], [.163, 0]], BED.pendM, 48); B.add(sh); sh.position.set(PX, PY, PZ);
-    at(mesh(new THREE.CylinderGeometry(.02, .02, .04, 16), brass, B), PX, PY + .085, PZ);
-    BED.pendB = r2Mat({ color: lin([.6, .58, .55]) }); at(mesh(new THREE.SphereGeometry(.034, 16, 10), BED.pendB, B), PX, PY + .03, PZ);
+    // #50: an enamel dome (it was a wide shallow cone that read as a flat plastic disc from the bed): sage outside, white inside (the inside
+    // glows when on), a rolled rim, the bulb up inside the dome, a brass cap where the cord enters
+    const TOPY = .165; at(mesh(new THREE.CylinderGeometry(.0035, .0035, 3.175 - PY - TOPY - .02, 6), dark, B), PX, (3.175 + PY + TOPY + .02) / 2, PZ);
+    const prof = [[.024, TOPY], [.045, .158], [.075, .138], [.106, .1], [.132, .054], [.146, .018], [.15, 0]];
+    const shO = lathe(prof, r2Mat({ color: lin([.42, .45, .37]), side: THREE.BackSide }), 48); B.add(shO); shO.position.set(PX, PY, PZ);
+    BED.pendM = r2Mat({ color: lin([.78, .76, .71]), side: THREE.FrontSide }); // this profile order makes the lathe's normals face in
+    const shI = lathe(prof.map(([r, y]) => [r * .975, y - .003]), BED.pendM, 48); B.add(shI); shI.position.set(PX, PY, PZ);
+    const rim = mesh(new THREE.TorusGeometry(.149, .0035, 6, 64), shO.material, B); rim.rotation.x = Math.PI / 2; rim.position.set(PX, PY, PZ);
+    at(mesh(new THREE.CylinderGeometry(.022, .026, .04, 20), brass, B), PX, PY + TOPY + .012, PZ);
+    BED.pendB = r2Mat({ color: lin([.6, .58, .55]) }); at(mesh(new THREE.SphereGeometry(.03, 16, 10), BED.pendB, B), PX, PY + .085, PZ);
     BED.pendL = new THREE.PointLight(new THREE.Color().setRGB(...PEND_C), 0, 0, 2); BED.pendL.position.set(PX, PY - .02, PZ); BED.pendL.castShadow = false; scene.add(BED.pendL);
     addInt('pendant', [SX, SY, 5.59], [prox([SX - .06, SY - .08, 5.55], [SX + .06, SY + .08, 5.6])], ['開吊燈', '關吊燈'], e => { rk.rotation.x = (e - .5) * .3; });
   }
