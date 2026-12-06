@@ -584,7 +584,7 @@ const plant = { mesh: null, leaves: [] };
 // while BED.g renders (uR2AoN is switched per mode), so the fixed frame's maths is unchanged.
 const BED = { g: new THREE.Group(), cur: new THREE.Group(), solid: [], ints: {}, prox: [], lampL: null, pendL: null, pendM: null, pendB: null, aoBase: 0, aoAll: 0, built: false, glow: null, shadeM: null, bulbM: null };
 walkOnly.add(BED.g); walkOnly.add(BED.cur);
-const SBD = { still: [] }; // the still frame's sideboard body, reveal, doors and knobs (hidden in walk mode, where a hollow twin opens)
+const SBD = { still: [], shared: [] }; // the still frame's sideboard body, reveal, doors and knobs (hidden in walk mode, where a hollow twin opens)
 const LAMP_I = .35, LAMP_C = [1, .62, .34], PEND_I = 2.2, PEND_C = [1, .7, .45];
 const ease = t => t * t * (3 - 2 * t);
 const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3();
@@ -707,7 +707,7 @@ function buildBedroom(){
   const pfab = (c, rep = 3, side = THREE.DoubleSide, ns = .6) => { const t = LT.clone(); t.repeat.set(rep, rep); t.needsUpdate = true;
     const n = PBR.lN.clone(); n.repeat.set(rep * PBR.weave, rep * PBR.weave); PBR.clones.push(n);
     return r2Pbr({ map: t, color: albedoFor(c, LT), side, normalMap: n, normalScale: new THREE.Vector2(ns, -ns), roughness: .93, metalness: 0 }); };
-  const pwood = (v = false) => r2Pbr({ map: PBR.wD, color: albedoFor(ALB.walnut, PBR.wD), normalMap: PBR.wN, normalScale: new THREE.Vector2(PBR.wood.n, PBR.wood.n), roughnessMap: PBR.wR, roughness: 1, metalness: 0 }, { boxUv: [PBR.wood.s, v] });
+  const pwood = (v = false, alb = ALB.walnut) => r2Pbr({ map: PBR.wD, color: albedoFor(alb, PBR.wD), normalMap: PBR.wN, normalScale: new THREE.Vector2(PBR.wood.n, PBR.wood.n), roughnessMap: PBR.wR, roughness: 1, metalness: 0 }, { boxUv: [PBR.wood.s, v] });
   // a Poly Haven model's materials rebuilt as r2Pbr (so it gets the PCSS / bounce / AO patch); sk = its AO skip range
   // round 3: no per-model tint. The glTF albedo is sRGB (decoded by the loader), roughness/normal linear; metalness forced to 0
   // (glTF's metallicFactor defaults to 1 with the arm map's blue channel); the env map is set on every PBR.mats entry after capture
@@ -936,7 +936,7 @@ function buildBedroom(){
   // ---- wardrobe on the front wall: two walnut doors (the right one opens), clothes on a rail inside
   a0 = G.uR2AoN.value;
   const wM = walnut(), wV = walnutV(), inM = plain([.10, .07, .05]);
-  const wD = walnutV(), wdM = walnutV(), wdI = walnut(), wP = pwood(); delete wP.userData.boxUv; // wP: wood A on the Blender shell and doors (uv1 from their grain UVs)
+  const wD = walnutV(), wdM = pwood(), wdI = pwood(), wP = pwood(); delete wP.userData.boxUv; // wP: wood A on the Blender shell and doors (uv1 from their grain UVs)
   walkAo([-1.95, .012, 5.04], [-.75, 2, 5.58]); /* round 3 item 9: also in walk mode. floor just outside the box: darkened, not a pale strip */ const aoD1 = aoAdd(), aoD2 = aoAdd(), aoWd = aoAdd(); skip(a0, [wM, wV, inM, wD, wdM, wdI, wP]);
   const wx0 = -1.95, wx1 = -.75, wz0 = 5.04, wz1 = 5.58, wy1 = 2.0;
   box([wx0 + .03, 0, wz0 + .04], [wx1 - .03, .06, wz1], dark, B);
@@ -944,7 +944,7 @@ function buildBedroom(){
   // round 3 (item 7): sides, top and bottom board are in assets/blender/wardrobe.glb (tools/blender/wardrobe.py), loaded with the doors below
   box([-1.36, .09, wz0 + .02], [-1.34, wy1 - .03, wz1 - .02], inM, B);
   box([wx0 + .02, 1.2, wz0 + .02], [-1.36, 1.22, wz1 - .02], inM, B);
-  const hangerM = walnut(); const rail = at(mesh(new THREE.CylinderGeometry(.009, .009, .56, 8), brass, B), -1.05, 1.78, 5.31); rail.rotation.z = Math.PI / 2;
+  const hangerM = pwood(true); const rail = at(mesh(new THREE.CylinderGeometry(.009, .009, .56, 8), brass, B), -1.05, 1.78, 5.31); rail.rotation.z = Math.PI / 2;
   [[-1.27, [.50, .46, .38], .86], [-1.15, [.08, .09, .12], 1.0], [-1.02, [.33, .14, .08], .78], [-.88, [.17, .19, .11], .92]].forEach(([x, c, L], k) => {
     const hg = new THREE.Group(); at(hg, x, 1.765, 5.31); hg.rotation.y = Math.PI / 2 + (k % 2 ? 1 : -1) * .05; B.add(hg);
     const hp = [[-.19, -.045], [-.1, -.016], [-.02, 0], [.02, 0], [.1, -.016], [.19, -.045]].map(([u, v]) => V3(u, v, 0));
@@ -1046,7 +1046,7 @@ function buildBedroom(){
   }
 
   // ---- clothes stand by the door with a coat and a tote; slippers kicked off by the bed
-  const csM = walnut();
+  const csM = pwood(true);
   // round 3 clip fix 3: the old legs were straight sticks tilted 51 deg whose flat ends cut 2 cm into the floor on one corner and floated on the
   // other; now three curved legs leave the pole at .29 (their open ends hidden inside it) and land on round foot pads that sit exactly on the floor
   // (pad bottom y 0). Feet at r .2: >= 6 cm from the skirting (x 1.985, z 5.585). Measured by tools/check/standgap.py
@@ -1266,7 +1266,7 @@ function buildBedroom(){
     // The wall is one solid box, so the leaf sits in front of it: the casing stands 2.5 cm proud, the leaf face 1 cm behind the casing face,
     // a 12 mm stop strip in the step between them, a 3 mm dark gap round the leaf, an 8 mm undercut over an oak threshold with the hall
     // light leaking under it. Hinges on the left (the leaf would swing into the room), a lever on a round rose on the right.
-    const X0 = -.2, X1 = .6, Y1 = 2.04, ZW = 5.6, dM = walnutV(), cM = walnutV(), gapM = plain([.012, .01, .008]);
+    const X0 = -.2, X1 = .6, Y1 = 2.04, ZW = 5.6, dM = pwood(true), cM = dM, gapM = plain([.012, .01, .008]);
     const leakM = new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(.62, .5, .36) }); // the hall light through the undercut: a material, not a light
     box([X0 - .006, 0, ZW - .006], [X1 + .006, Y1 + .006, ZW], gapM, DG);                                // the gap round the leaf, seen as shadow
     rbox([X0, .02, ZW - .015], [X1, Y1, ZW - .005], dM, .003, DG);                                       // leaf: face 1.5 cm proud of the wall
@@ -1279,7 +1279,7 @@ function buildBedroom(){
     box([X0 - .07, Y1 + .006, ZW - .025], [X1 + .07, Y1 + .07, ZW], cM, DG);
     for (const x of [X0 - .074, X1 + .002]) box([x, 0, ZW - .03], [x + .072, .1, ZW], cM, DG);
     // stop strips: 12 mm, standing 5 mm off the leaf face just inside the casing
-    const stM = walnut(); box([X0 - .006, .02, ZW - .02], [X0 + .006, Y1, ZW - .015], stM, DG, { cast: false });
+    const stM = dM; box([X0 - .006, .02, ZW - .02], [X0 + .006, Y1, ZW - .015], stM, DG, { cast: false });
     box([X1 - .006, .02, ZW - .02], [X1 + .006, Y1, ZW - .015], stM, DG, { cast: false }); box([X0, Y1 - .006, ZW - .02], [X1, Y1 + .006, ZW - .015], stM, DG, { cast: false });
     // threshold: oak saddle, bevelled by a second thin step, and the light under the door
     rbox([X0 - .006, 0, ZW - .07], [X1 + .006, .012, ZW], plain([.42, .3, .19]), .004, DG);
@@ -1415,7 +1415,7 @@ function buildBedroom(){
     BED.tieSet = e => { lp.visible = e < .01; hg.visible = !lp.visible; }; BED.tieSet(BED.ints.curtain.s);
   }
   { // I1 sideboard (walk only): a hollow carcass with a shelf each side and dishes, linen, boxes and albums inside; both doors swing open
-    const wn = walnut(), dM = walnutV(), inM = r2Mat({ map: T.walnut, color: albedoFor([.075, .05, .033], T.walnut) }), sb = new THREE.Group(); B.add(sb); BED.sbCast = sb;
+    const wn = pwood(), dM = pwood(true), inM = pwood(false, [.075, .05, .033]), sb = new THREE.Group(); B.add(sb); BED.sbCast = sb;
     for (const [a, b, m] of [[[.15, .12, .025], [1.45, .48, .045], inM], [[.15, .12, .045], [1.45, .14, .43], wn], [[.15, .46, .045], [1.45, .48, .43], wn],
       [[.15, .14, .045], [.168, .46, .43], wn], [[1.432, .14, .045], [1.45, .46, .43], wn], [[.79, .14, .045], [.81, .46, .428], inM],
       [[.168, .14, .045], [.79, .142, .425], inM], [[.81, .14, .045], [1.432, .142, .425], inM], [[.168, .458, .045], [1.432, .46, .425], inM],
@@ -1455,6 +1455,8 @@ function buildBedroom(){
   B.traverse(o => { o.castShadow = false; });
   BED.sbCast.traverse(o => { if (o.isMesh) o.castShadow = true; }); // the hollow sideboard stands in for the still one's shadow
   B.traverse(o => { if (o.isMesh && o.material.userData.boxUv) boxUv(o, ...o.material.userData.boxUv); });
+  { const sw = SBD.shared.map(([o, m]) => { const w = pwood(); boxUv(o, ...w.userData.boxUv); return [o, m, w]; }); // sideboard top and legs (buildProps): both modes see them, so swap in walk only
+    walkOnlyHooks.push(v => { for (const [o, m, w] of sw) o.material = v ? w : m; }); }
   BED.aoAll = G.uR2AoN.value; BED.built = true;
   if (BED.aoL.length > 8) throw new Error('too many walk AO boxes'); BED.aoL.forEach((k, j) => { G.uR2AoL.value[j] = k; });
   walkOnlyHooks.push(v => {
@@ -1584,10 +1586,10 @@ function buildProps(){
   const walnutV = r2Mat({ map: T.walnutV, color: albedoFor(ALB.walnut, T.walnutV) });
   // sideboard on four tapered legs, 2.5 cm off the wall; rounded top, two doors with a dark reveal between them
   for (const [x, z, sx, sz] of [[.25, .08, -1, -1], [1.35, .08, 1, -1], [.25, .39, -1, 1], [1.35, .39, 1, 1]]){
-    const l = mesh(new THREE.CylinderGeometry(.017, .011, .125, 14), walnut); l.position.set(x, .0625, z); l.rotation.set(sz * .05, 0, -sx * .06);
+    const l = mesh(new THREE.CylinderGeometry(.017, .011, .125, 14), walnut); l.position.set(x, .0625, z); l.rotation.set(sz * .05, 0, -sx * .06); SBD.shared.push([l, walnut]);
   }
   SBD.still.push(rbox([.15, .12, .025], [1.45, .48, .43], walnut, .004));
-  rbox([.13, .48, .015], [1.47, .52, .455], walnut, .008);
+  SBD.shared.push([rbox([.13, .48, .015], [1.47, .52, .455], walnut, .008), walnut]);
   SBD.still.push(box([.155, .125, .428], [1.445, .475, .431], r2Mat({ color: lin([.03, .022, .016]) })));
   SBD.still.push(rbox([.158, .128, .431], [.796, .472, .447], walnutV, .003), rbox([.804, .128, .431], [1.442, .472, .447], walnutV, .003));
   const brass = r2Mat({ color: lin(ALB.brass) });
