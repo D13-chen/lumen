@@ -1092,7 +1092,7 @@ function buildBedroom(){
 
   // ---- reading corner: armchair angled toward the room, a throw on its arm, a floor lamp behind it (off)
   a0 = G.uR2AoN.value;
-  const chT = pfab([.52, .47, .38], 5);
+  const chT = PAL ? knit([.42, .385, .31], 2.5) : pfab([.52, .47, .38], 5); // #48 ?pal: an oatmeal knit (the plain beige linen read as a paper towel over the arm)
   addAo([-1.92, 0, 3.5], [-1.05, .8, 4.3], .22); skip(a0, [chT]); const chSk = [a0, G.uR2AoN.value];
   walkAo([-1.88, .03, 3.54], [-1.08, .42, 4.26], .2);
   const ch = new THREE.Group(); at(ch, -1.42, 0, 3.88); ch.rotation.y = .35; B.add(ch); // x -1.5 -> -1.42 (round 3): the new chair is deeper, its back corner kept 5 cm off the window wall
