@@ -106,7 +106,7 @@ for j in range(nz + 1):
     for i in range(nx + 1):
         x = x0 + (x1 - x0) * i / nx; z = z0 + (z1 - z0) * j / nz
         ex, ez = max(x, XA), min(max(z, ZA), ZB)
-        if ex + ez > FOLD_S + .01: continue  # the folded-back corner: the page draws the flap and roll there
+        # (#28: no folded-back corner any more: the page's flap read as a paper triangle on the 7 cm duvet)
         inside = x >= XA and ZA <= z <= ZB
         y = TOP + wr(ex, ez) if inside else TOP + wr(ex, ez) * 0
         idx[(i, j)] = len(verts); verts.append(B(x, y, z)); uvs.append((i / nx, 1 - j / nz))
