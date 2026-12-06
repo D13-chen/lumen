@@ -2231,12 +2231,17 @@ void main(){
   gl_FragColor=vec4(oetf(aces(uExpo*col)),1.);
 }`;
 const gradeQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: gradeU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: GRADE_FS }));
+// round 5 (issue #26), walk only: the walk view read murky next to real bedroom photos (whites grey-green, flat blacks). ?grade=0|1|2 (default 2, picked from the 3-level sheet; 0 = before):
+// g = [exposure (linear gain), S-curve amount, black point], wb = linear white balance. The fixed frame's post keeps uWG.w = 0 (parity 0).
+const WGRADES = [{ g: [1, 0, 0], wb: [1, 1, 1] }, { g: [1.15, .25, .02], wb: [1, .985, .99] }, { g: [1.3, .4, .035], wb: [1.02, .975, .975] }];
+const WGRADE = WGRADES[Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('grade') || 2)))];
 const postU = {
   uTex: { value: ldrRT.texture }, uRes: { value: new THREE.Vector2(W, H) }, uThr: { value: LOOK.haloThr }, uStr: { value: LOOK.haloStr },
   uHaloR: { value: LOOK.haloR }, uVig: { value: LOOK.vig }, uLift: { value: LOOK.lift }, uGrain: { value: LOOK.grain }, uTint: { value: V3(...LOOK.haloTint) }, uSeed: { value: 0 }, uSplit: { value: LOOK.split },
+  uWG: { value: new THREE.Vector4(1, 0, 0, 0) }, uWB: { value: V3(1, 1, 1) },
 };
 const POST_FS = `
-uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;
+uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;uniform vec4 uWG;uniform vec3 uWB;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float bp(vec2 uv){return clamp((lum(textureLod(uTex,uv,0.).rgb)-uThr)/(1.-uThr),0.,1.);}
 // integer hash of (pixel, frame): no pattern, nothing slides between frames
@@ -2250,6 +2255,7 @@ void main(){
       float inb=step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.); acc+=w*bp(q)*inb;ws+=w; } }
   float h=acc/ws;
   c=1.-(1.-c)*(1.-uTint*uStr*h);
+  if(uWG.w>.5){ c=pow(pow(c,vec3(2.2))*uWG.x*uWB,vec3(1./2.2)); c=clamp((c-uWG.z)/(1.-uWG.z),0.,1.); c=mix(c,c*c*(3.-2.*c),uWG.y); } // walk only (#26): exposure, white balance, black point, S-curve
   float r=length(uv-.5)*2./1.4142136;c*=1.-uVig*smoothstep(.35,1.,r);
   c=uLift+(1.-uLift)*c;
   { float l=lum(c); c+=uSplit*(vec3(-.010,.001,.014)*(1.-smoothstep(.04,.45,l))+vec3(.012,.003,-.012)*smoothstep(.40,.90,l)); }
@@ -2377,7 +2383,7 @@ function walkResize(){
     wLdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false });
     wGradeU = { ...gradeU, uScene: { value: wRT.texture }, uRes: { value: new THREE.Vector2() }, uCam: { value: new THREE.Vector3() },
       uInvProj: { value: wcam.projectionMatrixInverse }, uCamRot: { value: new THREE.Matrix3() }, uSeed: postU.uSeed };
-    wPostU = { ...postU, uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() } };
+    wPostU = { ...postU, uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() }, uWG: { value: new THREE.Vector4(...WGRADE.g, 1) }, uWB: { value: V3(...WGRADE.wb) } };
     wGradeQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wGradeU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: GRADE_WALK_FS }));
     wPostQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wPostU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: POST_FS }));
   } else { wRT.setSize(w, h); wLdr.setSize(w, h); }
