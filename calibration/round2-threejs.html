@@ -1178,7 +1178,15 @@ function buildBedroom(){
   const btnM = plain([.09, .08, .07]);
   for (const s of [1, -1]){ // #32: two flap pockets at hip height (the coat was a featureless silhouette apart from its buttons)
     const yy = .64, fz = coGeo.userData.front(yy), p = rbox([-.06, -.018, -.005], [.06, .018, .005], coatM, .004, cb); p.position.set(s * .1, -yy, fz + .004); p.rotation.set(-.08, s * -.22, s * .03); p.name = 'coat'; }
-  for (const yy of [.2, .33, .46, .59]){ const b = at(mesh(new THREE.CylinderGeometry(.009, .009, .004, 12), btnM, cb), .012, -yy, coGeo.userData.front(yy) + .006); b.rotation.x = Math.PI / 2; b.name = 'coat'; }
+  for (const yy of [.37, .5, .63]){ const b = at(mesh(new THREE.CylinderGeometry(.009, .009, .004, 12), btnM, cb), .012, -yy, coGeo.userData.front(yy) + .006); b.rotation.x = Math.PI / 2; b.name = 'coat'; } // #38: three, from below the lapels' V
+  { // #38: notch lapels and the front edge (the coat read as a plain brown silhouette): each lapel a 5 mm extruded outline whose z follows the chest
+    const fr = coGeo.userData.front, lap = [[.025, -.04], [.07, -.06], [.064, -.098], [.104, -.112], [.112, -.14], [.016, -.31], [0, -.298]];
+    for (const s of [1, -1]){ const sh = new THREE.Shape(lap.map(([x, y]) => new THREE.Vector2(s * x, y)));
+      const lg = new THREE.ExtrudeGeometry(sh, { depth: .004, bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 1, curveSegments: 1 }), P = lg.attributes.position;
+      for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) + fr(-P.getY(i)) + (s > 0 ? .007 : .003)); lg.computeVertexNormals(); // the right front lies over the left
+      mesh(lg, coatM, cb).name = 'coat'; }
+    const fe = []; for (let yy = .31; yy <= .985; yy += .025) fe.push(V3(.001, -yy, fr(yy) + .004)); // the overlap's edge: a fine shadow line down to the hem
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fe), 40, .0018, 6), plain(PAL ? [.16, .1, .055] : [.12, .115, .1]), cb).name = 'coat'; }
   for (const s of [1, -1]){ // sleeves hang from the shoulders, a little in front; built about their own axis and flattened across the body
     const sl = [[.185, -.12, .01], [.205, -.3, .03], [.215, -.48, .04], [.205, -.64, .035]].map(([x, y, z]) => V3(s * (x - .2), y, z));
     const sg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sl), 20, .042, 14); sg.scale(.62, 1, 1);
