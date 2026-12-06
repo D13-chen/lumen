@@ -17,7 +17,7 @@ def rec(r):
     if r.status not in (200, 304): bad.append((r.status, p))
     got[p] = got.get(p, 0) + 1
 with sync_playwright() as pw:
-    b = pw.chromium.launch(channel="msedge")
+    b = pw.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     for kw in ({"viewport": {"width": 1280, "height": 900}}, {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 3, "has_touch": True, "is_mobile": True}):
         c = b.new_context(**kw); pg = c.new_page(); pg.on("response", rec)
         pg.goto(url); pg.wait_for_function("window.__r2 && window.__r2.ready", timeout=90000)
