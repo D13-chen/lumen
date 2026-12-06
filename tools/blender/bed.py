@@ -134,6 +134,25 @@ zs = sorted(v.co.z for v in duv.data.vertices); N = len(zs)
 log("duvet sim y percentiles 0/1/5/50/100%", [round(zs[min(N - 1, int(N * q))], 3) for q in (0, .01, .05, .5, 1)], "below .1:", sum(z < .1 for z in zs))
 log("bed_duvet tris after sim", tris(duv))
 sm = duv.modifiers.new("sm", "SMOOTH"); sm.factor = .5; sm.iterations = 4; sm.vertex_group = ""; bake(duv)  # #28: the sim's 2 cm crinkles
+def relax_spikes(o, it=40):  # #40: a few sim folds stood up as thin vertical fins (one read as a paper sheet mid-bed); relax only those
+    import bmesh
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table(); bm.normal_update()
+    nb = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]; P = [v.co.copy() for v in bm.verts]
+    dev = lambda i: (P[i] - sum((P[k] for k in nb[i]), P[i] * 0) / len(nb[i])).length if nb[i] else 0
+    d0 = [dev(i) for i in range(len(P))]; M = .08  # fins: faces standing near vertical on the bed's top, away from the edges where the duvet hangs
+    ins = lambda c: XA + M <= c.x <= XB - M and ZA + M <= -c.y <= ZB - M
+    sharp = lambda B: [e for e in B.edges if len(e.link_faces) == 2 and e.link_faces[0].normal.angle(e.link_faces[1].normal) > 1.4]  # pinched pleats (no self-collision)
+    steep = sharp(bm); bad = {v.index for e in steep for v in e.verts}; n0 = len(steep)
+    for _ in range(2): bad |= {k for i in bad for k in nb[i]}
+    for _ in range(it):
+        Q = {i: sum((P[k] for k in nb[i]), P[i] * 0) / len(nb[i]) for i in bad if len(nb[i]) >= 3}  # boundary verts (< 3 edges) stay
+        for i, q in Q.items(): P[i] = P[i].lerp(q, .5)
+    for v in bm.verts: v.co = P[v.index]
+    bm.to_mesh(o.data); bm.free(); o.data.update()
+    d1 = [dev(i) for i in range(len(P))]; bm2 = bmesh.new(); bm2.from_mesh(o.data); bm2.normal_update()
+    n1 = len(sharp(bm2)); bm2.free()
+    log(o.name, 'pleat relax: edges sharper than 80 deg before', n0, 'after', n1, '| relaxed set', len(bad), '| max dev mm', round(max(d0) * 1000, 1), '->', round(max(d1) * 1000, 1))
+relax_spikes(duv)
 n = decimate(duv, 14000); log("bed_duvet tris after decimate", n)  # #28: 9000 -> 14000 (the hang's folds went to spikes)
 so = duv.modifiers.new("sol", "SOLIDIFY"); so.thickness = T; so.offset = -1; so.use_rim = True; so.use_even_offset = False; bake(duv); smooth(duv, 70)
 log("bed_duvet tris after solidify", tris(duv))
