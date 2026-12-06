@@ -43,6 +43,8 @@ with sync_playwright() as p:
     except Exception as e: st = 'NOT READY in 60 s'
     print('state', st); print('console', m); b.close()
 """
+_m = open(os.path.join(D, "..", "..", "calibration", "round2-threejs.html"), "rb").read(); _lf = _m.count(b"\n") - _m.count(b"\r\n")  # #28: the CRLF rule (a sed -i once turned it all to LF)
+w(f"[crlf] lines {_m.count(b'\n')} bare LF {_lf}"); verdict["crlf"] = "pass" if _lf == 0 else "fail"
 out = run("probe", PY + ["-c", probe, U], 120) or ""
 w(out.strip()[-800:])
 if '"ready":true' not in out:
@@ -74,6 +76,6 @@ else:
     o = run("budget", PY + ["budget.py"], 60) or ""; w(o.strip()[-500:]); verdict["budget"] = "pass" if "verdict PASS" in o else "fail"
     o = run("pubfiles", PY + ["pubfiles.py", f"{O}/files.json", U], 240) or ""; w(o.strip()[-500:]); verdict["pubfiles"] = "pass" if "verdict PASS" in o else "fail"
 w(f"total {time.time() - T0:.0f}s"); w("VERDICT", json.dumps(verdict, ensure_ascii=False))
-KEYS = {"probe", "parity", "measure", "errs", "interact", "perf", "mobile", "walkbtn", "budget", "pubfiles"}  # 10 gates (9 + #10 walkbtn)
+KEYS = {"probe", "parity", "measure", "errs", "interact", "perf", "mobile", "walkbtn", "budget", "pubfiles", "crlf"}  # 11 gates (9 + #10 walkbtn + #28 crlf)
 ok = set(verdict) == KEYS and all(v == "pass" for v in verdict.values())
 w("ALL GATES", "PASS" if ok else "NOT PASSED"); sys.exit(0 if ok else 1)
