@@ -677,7 +677,7 @@ function loftGeo(rings){
 }
 // a garment hanging from its collar: local origin at the collar top, width along x, depth along z, hanging to -L. Shoulders slope
 // from the neck out to full width over `sh`, then the body flares to the hem; folds ripple in z and grow toward an uneven hem
-function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds = 4, seed = 1, N = 40, rows = 30 }){
+function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds = 4, seed = 1, N = 40, rows = 30, open = 0 }){
   const rnd = mulberry32(seed), ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], rings = [];
   for (let r = 0; r <= rows; r++){
     const t = r / rows, yy = t * L, hw = yy < sh ? neck + (w - neck) * Math.sin(Math.PI / 2 * yy / sh) : w * (1 + flare * (yy - sh) / (L - sh));
@@ -688,40 +688,13 @@ function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds
       const xn = x / Math.max(hw, 1e-4);
       z += amp * k * (Math.sin(xn * Math.PI * folds / 2 + ph[0]) + .45 * Math.sin(xn * Math.PI * folds * 1.3 + ph[1]));
       if (r === rows) y += .012 * Math.sin(a * 2 + ph[2]) + .006 * Math.sin(a * 5 + ph[0]);
+      if (open && sa > 0) z += open * Math.max(0, Math.min(1, x / .006 + .5)); // front opening: one panel lies over the other
       ring.push([x * (1 + .04 * k * Math.sin(yy * 9 + ph[1])), y, z]);
     }
     rings.push(ring);
   }
-  return loftGeo(rings);
-}
-// a throw draped over the foot of the bed: lies on the duvet (following its creases), rolls over the edge, hangs down the side
-function throwGeo(wr, hemOut){
-  const z0 = 2.72, z1 = 4.08, R = .068, cx = -.07, cy = .5, flat = .37, arc = Math.PI / 2 * R, hang = .25, S = flat + arc + hang, rnd = mulberry32(77);
-  const ws = (x, z) => { let a = 0; for (const [dx, dz] of [[0, 0], [.035, 0], [-.035, 0], [0, .035], [0, -.035], [.025, .025], [-.025, -.025], [.025, -.025], [-.025, .025]]) a = Math.max(a, wr(x + dx, z + dz)); return a; }; // ride the crests, not into them
-  const bumps = Array.from({ length: 9 }, () => ({ x: .0 + .26 * rnd(), z: z0 + .12 + (z1 - z0 - .24) * rnd(), s: .014 + .014 * rnd(), L: .14 + .2 * rnd(), a: -.5 + 1 * rnd(), h: .012 + .014 * rnd() }));
-  const pos = (s, zt) => { // s runs from the inner edge on the duvet, over the edge roll, down the side; zt 0..1 along the bed
-    const z = z0 + zt * (z1 - z0), ew = .012 * Math.sin(zt * 9.4 + .6) + .006 * Math.sin(zt * 19 + 2); let x, y; // gentle wave on the inner edge
-    if (s < flat){
-      const x0 = .30 + ew; x = x0 - s / flat * (x0 - cx); y = .545 + ws(x, z) + .022;
-      const fe = clamp((x - cx) / .08, 0, 1) * clamp((x0 - x) / .03 + .35, 0, 1);
-      for (const b of bumps){ const dx = x - b.x, dz = z - b.z, u = dx * Math.cos(b.a) + dz * Math.sin(b.a), v = -dx * Math.sin(b.a) + dz * Math.cos(b.a); y += b.h * Math.exp(-(v * v) / (b.s * b.s) - (u * u) / (b.L * b.L)) * fe; }
-    } else if (s < flat + arc){ const f = (s - flat) / R; x = cx - R * Math.sin(f); y = cy + R * Math.cos(f); }
-    else { // hanging: a few soft vertical folds that deepen toward the hem, the hem itself a slow wave
-      const k = (s - flat - arc) / hang, pl = Math.sin(zt * 23 + 1.1) * .6 + Math.sin(zt * 9.1 + .4) * .4;
-      x = cx - R - .012 * k - .022 * k * k * (.5 + .5 * pl); y = cy - (s - flat - arc) + .012 * k * k * Math.sin(zt * 11 + .7);
-    }
-    const e = Math.min(zt, 1 - zt) * (z1 - z0) / .04; if (e < 1){ y -= .004 * (1 - e) * (s < flat ? 1 : 0); x -= .005 * (1 - e) * (s > flat ? 1 : 0); } // ends curl down a touch
-    return [x, y, z];
-  };
-  const g = new THREE.PlaneGeometry(1, 1, 64, 80), P = g.attributes.position;
-  for (let i = 0; i < P.count; i++){ const [x, y, z] = pos((P.getX(i) + .5) * S, P.getY(i) + .5); P.setXYZ(i, x, y, z); }
-  if (hemOut){ // rounded hem along the four edges (gives the cloth a visible thickness)
-    const n = 60, ln = (f) => Array.from({ length: n + 1 }, (_, i) => V3(...f(i / n)));
-    hemOut.push(ln(t => pos(0, t)), ln(t => pos(S, t)), ln(t => pos(t * S, 0)), ln(t => pos(t * S, 1)));
-  }
-  g.computeVertexNormals();
-  let sn = 0; const Nn = g.attributes.normal; for (let i = 0; i < Nn.count; i++) sn += Nn.getY(i) - Nn.getX(i);
-  if (sn < 0){ const I = g.index.array; for (let i = 0; i < I.length; i += 3){ const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } g.computeVertexNormals(); }
+  const g = loftGeo(rings);
+  g.userData.front = yy => { const k = (yy / L) ** 1.4; return d * (.55 + .45 * Math.min(1, yy / sh)) + amp * k * (Math.sin(ph[0]) + .45 * Math.sin(ph[1])); }; // z of the front at x = 0
   return g;
 }
 function buildBedroom(){
@@ -788,8 +761,8 @@ function buildBedroom(){
   rbox([1.93, .1, 2.56], [1.995, .98, 4.24], headM, .022, B); // pilot: edges wide enough to catch a highlight at walk resolution
   for (let k = 1; k < 7; k++){ const z = 2.56 + k * 1.68 / 7; box([1.926, .16, z - .003], [1.932, .94, z + .003], dark, B); }
   a0 = G.uR2AoN.value;
-  const frameM = pwood(), sheetM = pfab([.62, .60, .55], 4), duvetM = pfab([.60, .57, .51], 3), throwM = pfab([.30, .14, .085], 6), pilM = pfab([.64, .62, .57], 3), sageM = pfab([.27, .29, .21], 4);
-  const bookM = plain(ALB.book3), pageM = plain([.66, .62, .52]);
+  const frameM = pwood(), sheetM = pfab([.62, .60, .55], 4), duvetM = pfab([.60, .57, .51], 3), throwM = pfab([.34, .225, .165], 6), pilM = pfab([.64, .62, .57], 3), sageM = pfab([.27, .29, .21], 4);
+  const bookM = plain([.17, .2, .22]), pageM = plain([.66, .62, .52]);
   addAo([-.12, 0, 2.58], [1.94, .5, 4.22]); skip(a0, [frameM, sheetM, duvetM, throwM, pilM, sageM, bookM, pageM]);
   BED.solid.push([-.18, 2.53, 2.0, 4.27]); // the bed, with the duvet's overhang
   walkAo([-.1, .015, 2.6], [1.92, .5, 4.2]); // round 3: 1.5 cm up (was 3): the Blender frame stands 16 cm clear, so more light reaches under it
@@ -808,12 +781,28 @@ function buildBedroom(){
   }
   const fold = [[1.28, .40, 2.53], [1.28, .53, 2.6], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75]].map(v => V3(...v));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fold), 48, .03, 10), duvetM, B);
-  { const hems = []; mesh(solidify(throwGeo(dg.userData.wr, hems), .008, [0, 1, 0]), throwM, B).name = 'bed_throw';
-    mesh(mergeG(hems.map(p => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 80, .0075, 6))), throwM, B); }
-  const bk = new THREE.Group(); at(bk, .5, .595, 3.85); bk.rotation.y = .5; B.add(bk);
-  for (const s of [1, -1]){
-    const c = at(mesh(new THREE.BoxGeometry(.125, .006, .19), bookM, bk), s * .06, .012, 0); c.rotation.z = -s * .2;
-    const pg = at(mesh(new THREE.BoxGeometry(.118, .014, .18), pageM, bk), s * .059, .002, 0); pg.rotation.z = -s * .2;
+  // issue #15: the throw over the foot is cloth-simulated in Blender on bed.glb's duvet / mattress / frame (tools/blender/bedtop.py ->
+  // assets/blender/bedtop.glb, world frame, 12 mm thick, inner 8 cm pinned on the duvet, 12,956 tris); it replaced a procedural flat strip + hem tubes.
+  PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/bedtop.json', g => {
+    for (const o of [...g.scene.children]) if (o.isMesh){ o.material = throwM; o.castShadow = o.receiveShadow = true; B.add(o); }
+    res(); }, undefined, () => rej(new Error('model failed: bedtop.glb')))));
+  { // issue #15: a paperback left open face down: one extruded cross-section (x across the spread, y up) for the page block and one for the
+    // cover. The open pages sag onto the duvet away from the gutter and rise to it; the block is thicker toward the spine; a 6 mm round on
+    // the spine instead of a crease; the cover overhangs the pages by 4-5 mm all round, so their cream edge shows under it.
+    const wr = dg.userData.wr, Wp = .12, Wc = .125, e = .006, sp = x => Math.sqrt(x * x + e * e) - e;
+    const yb = x => .02 * Math.max(0, 1 - sp(x) / Wp) ** 2.5, yt = x => yb(x) + .012 + .006 * Math.max(0, 1 - sp(x) / Wp);
+    const prof = (w, lo, hi, n = 40, a = -w) => { const sh = new THREE.Shape(); for (let i = 0; i <= n; i++){ const x = a + (w - a) * i / n; i ? sh.lineTo(x, hi(x)) : sh.moveTo(x, hi(x)); }
+      for (let i = n; i >= 0; i--){ const x = a + (w - a) * i / n; sh.lineTo(x, lo(x)); } return sh; };
+    const xg = (sh, d, bv) => { const g = new THREE.ExtrudeGeometry(sh, { depth: d, steps: 1, curveSegments: 1, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2 }); g.translate(0, 0, -d / 2); g.computeVertexNormals(); return g; };
+    const ycv = x => yt(Math.min(Math.abs(x), Wp) * Math.sign(x)) + (Math.abs(x) > Wp ? -.0035 * (Math.abs(x) - Wp) / (Wc - Wp) : 0);
+    const bk = new THREE.Group(); bk.rotation.y = .5; B.add(bk);
+    let y0 = 0; for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]){ const x = .56 + Wp * u * Math.cos(.5) + .09 * v * Math.sin(.5), z = 3.8 - Wp * u * Math.sin(.5) + .09 * v * Math.cos(.5); y0 = Math.max(y0, .545 + wr(x, z)); }
+    at(bk, .56, y0 - .002, 3.8); // clear of the throw (x < .39) and the sweater (z > 3.98) // pressed 2 mm into the duvet
+    mesh(xg(prof(Wp, yb, yt), .18, .0008), pageM, bk).name = 'bed_book_pages';
+    mesh(xg(prof(Wc, ycv, x => ycv(x) + .0022), .19, .0006), bookM, bk).name = 'bed_book';
+    const inkM = plain([.52, .47, .38]); // a cloth spine strip and the back cover's printed panel, so it reads as a book from eye height
+    mesh(xg(prof(.02, x => ycv(x) + .0021, x => ycv(x) + .0032, 8), .192, 0), inkM, bk).name = 'bed_book';
+    at(mesh(xg(prof(.1, x => ycv(x) + .0021, x => ycv(x) + .003, 16, .035), .11, 0), inkM, bk), 0, 0, -.01).name = 'bed_book';
   }
   { // the folded-back corner: the flap (duvet's paler underside) lies on top, its fold a soft roll along the diagonal
     const wr = dg.userData.wr, F1 = [1.28, 4.17 - .42], F2 = [1.28 - .42, 4.17], A = [F1[0] - .44, F1[1] - .02];
@@ -1075,23 +1064,47 @@ function buildBedroom(){
     at(mesh(new THREE.SphereGeometry(.011, 10, 8), csM, B), pts[4].x, pts[4].y, pts[4].z);
     return r => { const g = new THREE.Group(); at(g, 1.74 + dx * r, 0, 5.3 + dz * r); g.rotation.y = Math.atan2(dx, dz); B.add(g); return g; };
   };
-  const coatM = fab([.12, .13, .10], 4), coG = hook(180)(.11); coG.position.y = 1.595;
+  // issue #15: a warm grey wool coat, not a near-black column: light enough so its folds read; a stand collar, a front opening with
+  // the overlap step and four buttons, sleeves flattened across the body with open cuffs (were round tubes with ball ends)
+  const coatM = fab([.22, .21, .19], 4), coG = hook(215)(.11); coG.position.y = 1.595; // turned to face into the room, so the front shows
   const cb = new THREE.Group(); cb.rotation.x = -.05; coG.add(cb);
-  mesh(garmentGeo({ L: 1.0, w: .2, d: .085, flare: .15, sh: .12, neck: .055, amp: .012, folds: 5, seed: 5, N: 48, rows: 40 }), coatM, cb);
-  for (const s of [1, -1]){ // sleeves hang from the shoulders, a little in front, cuffs closed
-    const sl = [[.185, -.12, .01], [.205, -.3, .03], [.215, -.48, .04], [.205, -.62, .035]].map(([x, y, z]) => V3(s * x, y, z));
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sl), 20, .042, 12), coatM, cb);
-    at(mesh(new THREE.SphereGeometry(.042, 12, 8), coatM, cb), s * .205, -.62, .035).scale.y = .4;
+  const coGeo = garmentGeo({ L: 1.0, w: .2, d: .085, flare: .15, sh: .12, neck: .055, amp: .012, folds: 5, seed: 5, N: 48, rows: 40, open: .005 });
+  mesh(coGeo, coatM, cb).name = 'coat';
+  { const col = []; for (let i = 0; i <= 24; i++){ const a = Math.PI * (.08 + .84 * i / 24) - Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+      col.push(V3(.06 * Math.sign(sa) * Math.abs(sa) ** .7, -.012 + .01 * Math.abs(sa), .05 * ca + .004)); } // a U round the back of the neck, open at the front
+    const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(col), 32, .013, 8); tg.scale(1, 1.6, 1); mesh(tg, coatM, cb).name = 'coat'; }
+  const btnM = plain([.09, .08, .07]);
+  for (const yy of [.2, .33, .46, .59]){ const b = at(mesh(new THREE.CylinderGeometry(.009, .009, .004, 12), btnM, cb), .012, -yy, coGeo.userData.front(yy) + .006); b.rotation.x = Math.PI / 2; b.name = 'coat'; }
+  for (const s of [1, -1]){ // sleeves hang from the shoulders, a little in front; built about their own axis and flattened across the body
+    const sl = [[.185, -.12, .01], [.205, -.3, .03], [.215, -.48, .04], [.205, -.64, .035]].map(([x, y, z]) => V3(s * (x - .2), y, z));
+    const sg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sl), 20, .042, 14); sg.scale(.62, 1, 1);
+    at(mesh(sg, coatM, cb), s * .2, 0, 0).name = 'coat';
+    const cu = new THREE.CylinderGeometry(.044, .044, .03, 14, 1, true); cu.scale(.62, 1, 1); // turned-back cuff: a band a touch wider than the sleeve
+    at(mesh(cu, coatM, cb), s * .205, -.625, .035).name = 'coat';
   }
-  // the tote hangs on the same hook, over the coat's front, its straps looped over the upturned tip
-  const toteM = fab([.45, .40, .32], 4), tg = at(new THREE.Group(), 0, -.217, .15); cb.add(tg);
-  const tr = []; for (let r = 0; r <= 8; r++){ const t = r / 8, y = -.34 * t, hd = .025 + .025 * t, ring = [];
-    for (let i = 0; i < 28; i++){ const a = i / 28 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a); ring.push([.12 * Math.sign(ca) * Math.abs(ca) ** .25, y + (r === 8 ? .004 * Math.sin(a * 3) : 0), hd * Math.sign(sa) * Math.abs(sa) ** .4 + .004 * Math.sin(ca * 6) * t]); }
+  // the tote hangs on a wall peg by the door, between the stand and the switch (on the stand it hid the coat's front, or hid behind it
+  // from the bed); same J-peg as the stand's, on a small round rose; straps up to the upturned tip, a few degrees off square
+  const toteHk = new THREE.Group(); { const H = 1.585, X = 1.32, Z = 5.6;
+    const pts = [[0, H], [.05, H - .01], [.10, H], [.125, H + .035], [.13, H + .06]].map(([r, y]) => V3(X, y, Z - .012 - r));
+    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, .0065, 8), csM, B);
+    at(mesh(new THREE.SphereGeometry(.011, 10, 8), csM, B), pts[4].x, pts[4].y, pts[4].z);
+    const rose = at(mesh(new THREE.CylinderGeometry(.024, .026, .012, 20), csM, B), X, H, Z - .006); rose.rotation.x = Math.PI / 2;
+    at(toteHk, X, H + .01, Z - .012 - .11); toteHk.rotation.y = Math.PI; B.add(toteHk); }
+  const toteM = fab([.45, .40, .32], 4), tg = at(new THREE.Group(), 0, -.217, .02); tg.rotation.set(0, .07, .035); toteHk.add(tg);
+  const tr = []; for (let r = 0; r <= 8; r++){ const t = r / 8, y = -.34 * t, hd = .025 + .025 * t, bul = 1 + .05 * Math.sin(Math.PI * t * .9), ring = [];
+    for (let i = 0; i < 28; i++){ const a = i / 28 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), xn = Math.sign(ca) * Math.abs(ca) ** .25;
+      ring.push([.12 * xn * bul, y + (r === 8 ? .004 * Math.sin(a * 3) - .012 * (1 - xn * xn) : 0), hd * Math.sign(sa) * Math.abs(sa) ** .4 + .004 * Math.sin(ca * 6) * t]); }
     tr.push(ring); }
   mesh(loftGeo(tr), toteM, tg);
-  for (const z of [.022, -.022]){ // two straps run up over the coat's shoulders to the hook tip
-    const sp = [[-.07, -.01, z], [-.045, .1, z * .5 - .05], [-.02, .18, -.087], [0, .252, -.13], [.02, .18, -.087], [.045, .1, z * .5 - .05], [.07, -.01, z]].map(v => V3(...v));
-    mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sp), 32, .006, 6), toteM, tg);
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tr[0].map(p => V3(p[0], p[1] - .003, p[2])), true), 56, .0032, 6), toteM, tg); // hemmed rim
+  const ribbon = (pts, w, nz) => { // a flat strap along pts, its width across the curve in the plane whose normal is nz
+    const c = new THREE.CatmullRomCurve3(pts), n = 40, pos = [], idx = [];
+    for (let i = 0; i <= n; i++){ const p = c.getPointAt(i / n), t = c.getTangentAt(i / n), b = new THREE.Vector3().crossVectors(t, nz).normalize().multiplyScalar(w / 2);
+      pos.push(p.x - b.x, p.y - b.y, p.z - b.z, p.x + b.x, p.y + b.y, p.z + b.z); if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g; };
+  for (const z of [.024, -.024]){ // two 25 mm cotton straps, front and back, meet over the hook tip
+    const sp = [[-.07, -.01, z], [-.05, .09, z * .7], [-.022, .2, z * .25], [0, .252, 0], [.022, .2, z * .25], [.05, .09, z * .7], [.07, -.01, z]].map(v => V3(...v));
+    mesh(ribbon(sp, .025, V3(0, 0, 1)), toteM, tg);
   }
   hook(-50); hook(70);
   BED.solid.push([1.5, 5.06, 1.98, 5.54]);
@@ -1170,6 +1183,70 @@ function buildBedroom(){
     }
     skip(b0, [fM, mM, ...pms]);
   }
+  { // issue #17 (walls), walk only, no AO slots, no shadows cast: a stepped plaster cornice round the ceiling, a cork pinboard on the
+    // window wall above the reading chair (clear of the curtain tie-back at z 3.62 and the floor-lamp shade from z 4.32), a calendar by the door
+    const box3 = (a, b) => new THREE.BoxGeometry(b[0] - a[0], b[1] - a[1], b[2] - a[2]).translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), cg = [];
+    for (const [y0, y1, d] of [[3.155, 3.193, .045], [3.12, 3.155, .028], [3.1, 3.12, .014]]) // three steps, deepest at the ceiling; the top stops 7 mm short of it (flush, the sun shadow bias leaks a bright line)
+      cg.push(box3([-2, y0, 0], [-2 + d, y1, 5.6]), box3([2 - d, y0, 0], [2, y1, 5.6]), box3([-2 + d, y0, 0], [2 - d, y1, d]), box3([-2 + d, y0, 5.6 - d], [2 - d, y1, 5.6]));
+    mesh(mergeG(cg), r2Mat({ color: lin([.63, .60, .53]) }, { shell: SHELL }), B, false).name = 'cornice';
+    // pinboard: walnut frame, cork with a photo, an index card, a ticket stub, a postcard and a sticky note (canvas values are linear albedo)
+    const Z0 = 3.70, Z1 = 4.22, Y0 = 1.18, Y1 = 1.58, FW = .022, FD = .02, X0 = -2, CW = Z1 - Z0 - 2 * FW, CH = Y1 - Y0 - 2 * FW;
+    const pins = [[142, 70], [252, 202], [78, 296], [366, 204], [458, 38], [474, 50], [30, 350]];
+    const corkT = canvasTex(512, 384, (g, w, h) => {
+      const nz = vnoise(w, h, 48, 36, 3, 311), rnd = mulberry32(97);
+      putField(g, w, h, (x, y) => { const k = .8 + .34 * nz[y * w + x]; return [92 * k, 56 * k, 28 * k]; });
+      for (let i = 0; i < 3200; i++){ g.fillStyle = rnd() < .6 ? `rgba(34,18,8,${.2 + .4 * rnd()})` : `rgba(150,104,60,${.15 + .3 * rnd()})`;
+        g.beginPath(); g.ellipse(rnd() * w, rnd() * h, .6 + rnd() * 1.5, .6 + rnd() * 1.1, rnd() * 3.14, 0, 6.283); g.fill(); }
+      const scrib = (x, y, len, sd) => { const r = mulberry32(sd); g.strokeStyle = 'rgba(28,30,46,.85)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x, y);
+        for (let t = 0; t < len; t += 3 + 3 * r()) g.lineTo(x + t, y + (r() - .5) * 3.2 - (r() < .15 ? 3 : 0)); g.stroke(); };
+      const card = (x, y, cw, ch, a, fill, inner) => { g.save(); g.translate(x, y); g.rotate(a); g.shadowColor = 'rgba(12,6,2,.6)'; g.shadowBlur = 6; g.shadowOffsetX = 2; g.shadowOffsetY = 4;
+        g.fillStyle = fill; g.fillRect(-cw / 2, -ch / 2, cw, ch); g.shadowColor = 'rgba(0,0,0,0)'; if (inner) inner(-cw / 2, -ch / 2, cw, ch); g.restore(); };
+      card(142, 118, 152, 104, -.05, 'rgb(176,172,164)', (x, y, cw, ch) => { // a photograph: a grey shore at dusk, two small figures
+        const ix = x + 6, iy = y + 6, iw = cw - 12, ih = ch - 12, gr = g.createLinearGradient(0, iy, 0, iy + ih);
+        for (const [t, c] of [[0, '96,104,112'], [.55, '150,132,112'], [.56, '52,66,74'], [.72, '70,80,82'], [.73, '122,108,84'], [1, '100,88,68']]) gr.addColorStop(t, `rgb(${c})`);
+        g.fillStyle = gr; g.fillRect(ix, iy, iw, ih); g.fillStyle = 'rgb(24,22,22)'; g.fillRect(ix + 88, iy + 52, 4, 13); g.fillRect(ix + 96, iy + 54, 3.5, 11);
+        g.beginPath(); g.arc(ix + 90, iy + 50, 2.4, 0, 6.283); g.arc(ix + 97.7, iy + 52, 2.1, 0, 6.283); g.fill(); });
+      card(252, 238, 112, 76, .02, 'rgb(184,180,170)', (x, y, cw) => { // an index card, a short list
+        g.fillStyle = 'rgba(110,40,36,.6)'; g.fillRect(x, y + 14, cw, 1); g.fillStyle = 'rgba(70,96,128,.45)';
+        for (let i = 1; i < 6; i++) g.fillRect(x, y + 14 + i * 11, cw, 1); for (let i = 0; i < 5; i++) scrib(x + 8, y + 22 + i * 11, 34 + 14 * ((i * 5) % 4), 500 + i); });
+      card(132, 292, 138, 50, -.11, 'rgb(170,150,112)', (x, y, cw) => { // a ticket stub, perforated at the torn end
+        g.fillStyle = 'rgb(118,34,24)'; g.fillRect(x, y + 8, cw, 7); g.fillStyle = 'rgba(30,26,22,.8)';
+        for (let i = 0; i < 18; i++) g.fillRect(x + 10 + i * 4.2, y + 26, (i * 7) % 3 + 1, 14); scrib(x + 90, y + 32, 26, 77);
+        g.fillStyle = 'rgba(40,24,12,.9)'; for (let i = 0; i < 8; i++){ g.beginPath(); g.arc(x + cw - 18, y + 4 + i * 6, 1.2, 0, 6.283); g.fill(); } });
+      card(372, 252, 150, 104, .045, 'rgb(172,166,152)', (x, y, cw, ch) => { // a postcard: a whitewashed harbour town
+        const ix = x + 5, iy = y + 5, iw = cw - 10, ih = ch - 10; g.fillStyle = 'rgb(84,108,126)'; g.fillRect(ix, iy, iw, ih * .7); g.fillStyle = 'rgb(36,62,84)'; g.fillRect(ix, iy + ih * .7, iw, ih * .3);
+        for (const [bx, bw, bh, r] of [[6, 22, 30, 1], [30, 18, 40, 0], [50, 26, 26, 1], [78, 20, 34, 0], [100, 24, 22, 1], [126, 12, 30, 0]]){ const by = iy + ih * .7 - bh;
+          g.fillStyle = 'rgb(176,170,156)'; g.fillRect(ix + bx, by, bw, bh); g.fillStyle = 'rgba(40,38,40,.7)'; g.fillRect(ix + bx + bw * .4, by + bh * .4, 3, 5);
+          if (r){ g.fillStyle = 'rgb(120,52,30)'; g.fillRect(ix + bx - 1, by - 4, bw + 2, 5); } } });
+      card(338, 86, 78, 78, .07, 'rgb(182,160,74)', (x, y) => { for (let i = 0; i < 4; i++) scrib(x + 10, y + 18 + i * 13, i == 3 ? 30 : 52, 400 + i); }); // a sticky note
+      g.fillStyle = 'rgba(10,5,2,.45)'; for (const [px, py] of pins){ g.beginPath(); g.ellipse(px + 3, py + 4, 4.5, 3.2, .6, 0, 6.283); g.fill(); } // pin shadows
+    }, [1, 1]);
+    const wal = r2Mat({ color: lin([.13, .085, .05]) });
+    mesh(mergeG([box3([X0, Y0, Z0], [X0 + FD, Y0 + FW, Z1]), box3([X0, Y1 - FW, Z0], [X0 + FD, Y1, Z1]), box3([X0, Y0 + FW, Z0], [X0 + FD, Y1 - FW, Z0 + FW]), box3([X0, Y0 + FW, Z1 - FW], [X0 + FD, Y1 - FW, Z1])]), wal, B, false).name = 'pinboard_frame';
+    const cp = at(mesh(new THREE.PlaneGeometry(CW, CH), r2Mat({ map: corkT }), B, false), X0 + .012, (Y0 + Y1) / 2, (Z0 + Z1) / 2); cp.rotation.y = Math.PI / 2; cp.name = 'pinboard';
+    // the canvas's left edge is at +z (the plane faces +x); pin heads stand 4 mm off the cork
+    mesh(mergeG(pins.map(([px, py]) => new THREE.SphereGeometry(.0045, 10, 8).translate(X0 + .016, Y1 - FW - py / 384 * CH, Z1 - FW - px / 512 * CW))), r2Mat({ color: lin([.40, .06, .05]) }), B, false).name = 'pinboard_pins';
+    // calendar on the front wall between the wardrobe (x -.75) and the door casing (x -.27), over the laundry basket (clear of the tote hook at x 1.32): a painted landscape, the month grid, days crossed off up to a circled one
+    const calT = canvasTex(256, 384, (g, w, h) => {
+      const nz = vnoise(w, h, 32, 48, 2, 523); putField(g, w, h, (x, y) => { const k = .95 + .06 * nz[y * w + x]; return [178 * k, 172 * k, 158 * k]; });
+      const gr = g.createLinearGradient(0, 14, 0, 176); gr.addColorStop(0, 'rgb(112,124,128)'); gr.addColorStop(1, 'rgb(164,150,124)'); g.fillStyle = gr; g.fillRect(12, 14, 232, 162);
+      g.fillStyle = 'rgb(92,104,100)'; g.beginPath(); g.moveTo(12, 120); g.bezierCurveTo(70, 88, 120, 104, 160, 92); g.bezierCurveTo(200, 82, 230, 96, 244, 90); g.lineTo(244, 176); g.lineTo(12, 176); g.fill();
+      g.fillStyle = 'rgb(66,82,60)'; g.beginPath(); g.moveTo(12, 150); g.bezierCurveTo(80, 128, 150, 140, 244, 124); g.lineTo(244, 176); g.lineTo(12, 176); g.fill();
+      g.fillStyle = 'rgb(168,160,146)'; g.fillRect(150, 126, 18, 12); g.fillStyle = 'rgb(110,42,28)'; g.beginPath(); g.moveTo(147, 127); g.lineTo(159, 117); g.lineTo(171, 127); g.fill();
+      g.fillStyle = 'rgb(30,26,22)'; g.beginPath(); g.arc(128, 7, 3.2, 0, 6.283); g.fill(); // the nail hole
+      g.fillStyle = 'rgb(36,34,32)'; g.textAlign = 'center'; g.font = 'bold 22px sans-serif'; g.fillText('11', 128, 206); g.font = '9px sans-serif';
+      const C0 = 14, CC = 32.6, R0 = 232, RH = 28; ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach((d, i) => g.fillText(d, C0 + CC * (i + .5), 226));
+      g.fillStyle = 'rgba(80,74,66,.5)'; for (let i = 0; i <= 7; i++) g.fillRect(C0 + CC * i, R0, 1, RH * 5); for (let j = 0; j <= 5; j++) g.fillRect(C0, R0 + RH * j, CC * 7, 1);
+      g.textAlign = 'left'; g.strokeStyle = 'rgba(40,44,70,.7)'; g.lineWidth = 1.2;
+      for (let d = 1; d <= 30; d++){ const x = C0 + CC * ((d - 1) % 7), y = R0 + RH * Math.floor((d - 1) / 7); g.fillStyle = 'rgb(44,42,40)'; g.fillText(String(d), x + 3, y + 10);
+        if (d < 17){ g.beginPath(); g.moveTo(x + 8, y + 24); g.lineTo(x + CC - 6, y + 9); g.stroke(); } }
+      g.strokeStyle = 'rgba(132,22,16,.9)'; g.lineWidth = 2.2; g.beginPath(); g.ellipse(C0 + CC * 2.5, R0 + RH * 2.5, 15, 12, -.15, .3, 6.5); g.stroke();
+    }, [1, 1]);
+    const KX0 = -.66, KX1 = -.36, KY0 = 1.27, KY1 = 1.72, KZ = 5.6;
+    box([KX0, KY0, KZ - .0045], [KX1, KY1, KZ], plain([.64, .61, .54]), B, { cast: false }); // the pad's edge
+    const kp = at(mesh(new THREE.PlaneGeometry(KX1 - KX0, KY1 - KY0), r2Mat({ map: calT }), B, false), (KX0 + KX1) / 2, (KY0 + KY1) / 2, KZ - .005); kp.rotation.y = Math.PI; kp.name = 'calendar';
+    at(mesh(new THREE.CylinderGeometry(.0028, .0028, .012, 8), dark, B, false), (KX0 + KX1) / 2, KY1 - 7 / 384 * (KY1 - KY0), KZ - .006).rotation.x = Math.PI / 2;
+  }
   { // light switch by the way in, and the ceiling pendant it works: an enamel cone on a cloth cord, warm when on
     const sw = plain(ALB.outlet), SX = DOOR_ON ? .84 : .42, SY = 1.2; // P1-5: with the door, beside its latch side (.42 would be inside the door)
     box([SX - .04, SY - .06, 5.592], [SX + .04, SY + .06, 5.6], sw, B);
@@ -1242,26 +1319,55 @@ function buildBedroom(){
     for (const c of [...DG.children]) DG.remove(c);
     for (const [m, gs] of by.values()){ const me = new THREE.Mesh(mergeG(gs), m); me.castShadow = false; me.receiveShadow = !m.isMeshBasicMaterial; DG.add(me); }
     DG.userData.parts = [...by.values()].reduce((n, v) => n + v[1].length, 0); }
-  { // laundry basket by the wardrobe: woven, a shirt and a towel spilling over the rim
+  { // laundry basket by the wardrobe: woven, a shirt and a towel spilling over the rim. Issue #15: the shirt and towel are cloth-simulated in
+    // Blender in a collider matching this basket (tools/blender/laundry.py -> assets/blender/laundry.json, world frame); they replace the flat
+    // cushion lid, the tube towel and the jagged sheet. A dark pile disc under them stops the eye at the empty bottom.
     const BX = -.45, BZ = 5.3, wv = canvasTex(64, 64, (g, w, h) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const k = ((x >> 3) + (y >> 2)) % 2 ? .78 : 1.04; g.fillStyle = `rgb(${150 * k | 0},${118 * k | 0},${78 * k | 0})`; g.fillRect(x, y, 1, 1); } }, [10, 4]);
     const bM = r2Mat({ map: wv, color: albedoFor([.42, .33, .21], wv), side: THREE.DoubleSide }), b0 = G.uR2AoN.value;
     addAo([BX - .165, .012, BZ - .165], [BX + .165, .4, BZ + .165], .165);
-    const bk = lathe([[.001, 0], [.15, 0], [.17, .38], [.18, .4], [.17, .4]], bM, 40); B.add(bk); bk.position.set(BX, 0, BZ);
-    at(mesh(new THREE.TorusGeometry(.176, .009, 8, 40), bM, B), BX, .4, BZ).rotation.x = Math.PI / 2;
-    at(mesh(pillowGeo(.3, .12, .3, .2), fab([.56, .55, .52], 5), B), BX, .38, BZ).rotation.y = .4;
-    const sh = new THREE.CatmullRomCurve3([[BX - .02, .4, BZ + .02], [BX + .1, .44, BZ - .05], [BX + .175, .42, BZ - .1], [BX + .19, .33, BZ - .11], [BX + .195, .23, BZ - .1]].map(v => V3(...v)));
-    const tw = new THREE.TubeGeometry(sh, 24, .03, 10); tw.translate(0, 0, 0); mesh(tw, fab([.20, .24, .30], 5), B);
-    mesh(sheetGeo(10, 14, (u, v) => { const a = -1.9 + .7 * u, r = .175 + .03 * Math.sin(v * Math.PI) * v, y = .42 - .2 * v * v + .01 * Math.sin(u * 9); return [BX + Math.cos(a) * (r + .012 * v), y + .03 * (1 - v), BZ + Math.sin(a) * (r + .012 * v)]; }, [0, 1, 0]), fab([.58, .42, .30], 5), B);
+    const bk = lathe([[.001, 0], [.15, 0], [.17, .38], [.18, .4], [.17, .4]], bM, 40); B.add(bk); bk.position.set(BX, 0, BZ); bk.name = 'laundry_basket';
+    const rm = at(mesh(new THREE.TorusGeometry(.176, .009, 8, 40), bM, B), BX, .4, BZ); rm.rotation.x = Math.PI / 2; rm.name = 'laundry_rim';
+    const lyM = { laundry_towel: fab([.21, .25, .29], 5), laundry_shirt: fab([.50, .49, .46], 6) };
+    const pd = at(mesh(new THREE.CircleGeometry(.165, 32), plain([.09, .085, .08]), B), BX, .29, BZ); pd.rotation.x = -Math.PI / 2;
+    PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/laundry.json', g => {
+      for (const o of [...g.scene.children]) if (o.isMesh){ o.material = lyM[o.name] || lyM.laundry_shirt; o.castShadow = o.receiveShadow = true; B.add(o); }
+      res(); }, undefined, () => rej(new Error('model failed: laundry.glb')))));
     skip(b0, [bM]); BED.solid.push([BX - .2, BZ - .2, BX + .2, BZ + .2]);
   }
-  { // a canvas backpack slumped against the back wall
-    const pk = new THREE.Group(); pk.position.set(1.12, 0, 5.47); pk.rotation.set(-.12, .25, .02); B.add(pk);
-    const cM = fab([.22, .25, .2], 6), lM = plain([.32, .2, .1]), b0 = G.uR2AoN.value; addAo([.99, .012, 5.4], [1.25, .38, 5.56], .07);
-    const body = mesh(pillowGeo(.3, .44, .16, 0), cM, pk); body.position.set(0, .22, 0);
-    rbox([-.11, .05, -.11], [.11, .2, -.05], cM, .03, pk); rbox([-.1, .17, -.115], [.1, .2, -.105], lM, .006, pk);
-    at(mesh(new THREE.TorusGeometry(.035, .008, 8, 16, Math.PI), lM, pk), 0, .43, .01);
-    mesh(mergeG([-.08, .08].map(x => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(x, .4, .075), V3(x * 1.2, .3, .1), V3(x * 1.3, .14, .09), V3(x * 1.1, .05, .075)]), 16, .012, 6))), lM, pk);
-    skip(b0, [cM, lM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
+  { // issue #15: a faded navy canvas daypack leaning back against the wall (was a saturated green pillow with a box pocket): a lofted
+    // body with a rounded top and a bulging front, a zip over the arc with leather pulls, a stuffed front pocket with its own zip and
+    // a small patch, a leather base panel, a flat grab handle, padded shoulder straps on the back
+    const pk = new THREE.Group(); pk.position.set(1.12, .006, 5.465); pk.rotation.set(.08, .22, .02); pk.name = 'backpack'; B.add(pk);
+    const cM = fab([.15, .17, .21], 6), lM = plain([.17, .115, .07]), zM = plain([.035, .035, .04]), mM = plain([.36, .34, .31]), b0 = G.uR2AoN.value;
+    addAo([.98, .012, 5.38], [1.26, .44, 5.58], .07);
+    const H = .43, R = .13, N = 48, sp = (v, e) => Math.sign(v) * Math.abs(v) ** e;
+    const P = (y, a, s = 1) => { // point on the body at height y, angle a round it (front, toward the room, is -z), pushed out by s
+      const q = Math.max(0, (y - (H - R)) / R), arc = Math.sqrt(Math.max(0, 1 - q * q)), ft = Math.min(1, y / .03);
+      const hw = (.135 + .012 * Math.min(1, y / .2)) * arc * (.93 + .07 * ft), hd = (.075 - .012 * y / H) * arc ** .5 * (.9 + .1 * ft);
+      const ca = Math.cos(a), sa = Math.sin(a), x = hw * sp(ca, .35); let z = hd * sp(sa, .35);
+      if (sa < 0) z = z * (1 + .2 * Math.sin(Math.PI * Math.min(1, y / (H - .05))) * (1 - (x / (hw + 1e-4)) ** 2)) - .0025 * Math.sin(x * 41 + y * 17) * Math.min(1, y / .1);
+      return [x * s, y, z * s]; };
+    const rings = (y1, y0, n, s) => { const out = []; for (let r = 0; r <= n; r++){ const y = y1 + (y0 - y1) * r / n, ring = []; for (let i = 0; i < N; i++) ring.push(P(y, i / N * Math.PI * 2, s)); out.push(ring); } return out; };
+    const tube = (pts, r, flatZ = 1, zc = 0) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v => V3(v[0], v[1], v[2] - zc))), 4 * pts.length + 8, r, 8); g.scale(1, 1, flatZ); g.translate(0, 0, zc); return g; };
+    const tab = (x, y, z, ry = 0) => { const g = new THREE.BoxGeometry(.011, .034, .004); g.translate(0, -.019, 0); g.rotateY(ry); g.translate(x, y, z); return g; };
+    const pull = (x, y, z) => { const g = new THREE.BoxGeometry(.012, .01, .005); g.translate(x, y, z); return g; };
+    const C = [], L = [], Z = [], M = [];
+    C.push(loftGeo(rings(H - .002, 0, 34, 1)));                                       // body
+    L.push(loftGeo(rings(.07, 0, 6, 1.014)));                                         // leather base panel
+    const zr = [], zl = []; for (let k = 0; k <= 24; k++){ const y = .2 + (H - .006 - .2) * k / 24; zr.push(P(y, -.5, 1.008)); zl.push(P(y, -(Math.PI - .5), 1.008)); }
+    Z.push(tube([...zl, ...zr.reverse()], .0034));                                      // main zip up one side, over the top, down the other
+    for (const [x, y, z] of [P(.36, -.5, 1.02), P(.36, -(Math.PI - .5), 1.02)]){ M.push(pull(x, y, z)); L.push(tab(x, y - .004, z - .002)); }
+    const fz = P(.15, -Math.PI / 2)[2], pz = fz - .012;                               // front pocket, stuffed, pressed onto the bulge
+    const pg = pillowGeo(.21, .17, .055); pg.translate(0, .15, pz); C.push(pg);
+    const pzip = []; for (let k = 0; k <= 12; k++){ const u = -1 + 2 * k / 12; pzip.push([u * .085, .218 - .012 * u * u, pz - .019 + .006 * u * u]); }
+    Z.push(tube(pzip, .003)); M.push(pull(.07, .21, pz - .023)); L.push(tab(.07, .206, pz - .025));
+    { const g = new THREE.BoxGeometry(.05, .024, .004); g.translate(0, .13, pz - .028); L.push(g); }  // patch
+    L.push(tube([[-.034, H - .014, 0], [-.03, H + .022, 0], [0, H + .034, 0], [.03, H + .022, 0], [.034, H - .014, 0]], .008, .4)); // grab handle
+    for (const s of [-1, 1]){ const bz = y => P(y, Math.PI / 2)[2] + .013;              // padded shoulder straps down the back
+      C.push(tube([[s * .045, .405, bz(.405) - .01], [s * .06, .34, bz(.34)], [s * .072, .22, bz(.22)], [s * .08, .11, bz(.11)], [s * .09, .06, bz(.06)]], .022, .32, .085));
+      Z.push(tube([[s * .09, .065, bz(.06) - .002], [s * .11, .04, bz(.04) - .006], [s * .125, .02, bz(.02) - .012]], .0035, .45, .07)); }
+    mesh(mergeG(C), cM, pk); mesh(mergeG(L), lM, pk); mesh(mergeG(Z), zM, pk); mesh(mergeG(M), mM, pk);
+    skip(b0, [cM, lM, zM, mM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
   }
   { // snake plant in a terracotta pot by the reading corner
     const PX = -1.42, PZ = 4.74, tM = plain([.46, .25, .15]), b0 = G.uR2AoN.value;
@@ -1405,7 +1511,8 @@ if (PARITY){
   const shellP = { map: T.plasterW, bumpMap: T.plasterBumpW, bumpScale: .35, color: albedoFor(ALB.wall, T.plaster) };
   const shellMat = r2Mat(shellP, { shell: SHELL, detail: true, box: ROOM_IN }), winMat = r2Mat(shellP, { shell: SHELL, detail: true, box: WIN_IN }); // window wall: its reveals lie outside x = -2
   G.uR2Det.value = T.det; G.uR2DetS.value.set(DETAIL, 0);
-  for (const [m, t] of [[wallMat, 'wallT'], [shellMat, 'shellT'], [winMat, 'winT']]) walkTone(m, t, wallTone()); // round 3 (item 5)
+  walkTone(wallMat, 'wallT', wallTone()); // round 3 (item 5)
+  for (const [m, t] of [[shellMat, 'shellT2'], [winMat, 'winT2']]) walkTone(m, t, wallTone() + ' * (q.y > 3.19 ? vec3(1.) : r2ShellK(q))', shellK()); // issue #17
   buildRoom(wallMat, floorMat, plainWall, shellMat, winMat);
   buildShellTrim();
   buildWindow(plainWall, gridGroup);
@@ -1423,12 +1530,26 @@ if (PARITY){
 // round 3 (item 5), walk only: every term is mixed in by uR2Walk, so the fixed frame (uR2Walk 0) renders exactly as before (parity 0).
 // k = the GLSL factor on the albedo, from world position q: the plaster's low-frequency unevenness (+-4 %, undulations of .5-2 m, as a
 // hand-skimmed wall reads in raking light) and the contact crease where the skirting meets wall or floor
-function walkTone(m, tag, k){
+function walkTone(m, tag, k, fn = ''){ // fn: optional GLSL helpers, put before main()
   const pc = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + '|' + tag;
-  m.onBeforeCompile = sh => { pc(sh); const a = '#include <map_fragment>'; if (!sh.fragmentShader.includes(a)) throw new Error('walkTone patch failed: ' + tag);
+  m.onBeforeCompile = sh => { pc(sh); const a = '#include <map_fragment>', mn = 'void main() {'; if (!sh.fragmentShader.includes(a) || (fn && !sh.fragmentShader.includes(mn))) throw new Error('walkTone patch failed: ' + tag);
+    if (fn) sh.fragmentShader = sh.fragmentShader.replace(mn, fn + '\n' + mn);
     sh.fragmentShader = sh.fragmentShader.replace(a, a + `
-  { vec3 q = vR2W; diffuseColor.rgb *= mix(1., ${k}, uR2Walk); }`); };
+  { vec3 q = vR2W; diffuseColor.rgb *= mix(vec3(1.), vec3(${k}), uR2Walk); }`); };
 }
+// issue #17 (walls), walk only: the three shell walls (right, front, window) were one flat beige. Each now drifts in hue as well as value
+// (warmer/cooler patches of .5-2 m, +-6 % value), with faint roller laps; the headboard wall (x = 2) is a muted sage, with a soft rub mark
+// where the pillows lean above the headboard; hand grime round the light switch. The ceiling (y > 3.19) keeps the old tone.
+function shellK(){ const SX = DOOR_ON ? '.84' : '.42';
+  return `vec3 r2ShellK(vec3 q){ float u = q.x + q.z;
+  float p = .55 * sin(u * 1.1 + q.y * .7 + 1.3) * sin(u * .53 - q.y * 1.6 + 4.1) + .3 * sin(u * 2.6 - q.y * 2.2 + .7) + .15 * sin(u * 5.3 + q.y * 4.1 + 2.2);
+  float h = sin(u * .41 + q.y * .9 + 2.6) * sin(u * .77 - .5);
+  vec3 k = (1. + .065 * p) * vec3(1. + .025 * h, 1., 1. - .035 * h);
+  k *= 1. + .012 * smoothstep(.85, 1., sin(u * 11.4 + .3 * sin(q.y * 2.)));
+  if (q.x > 1.99){ k *= vec3(.72, .86, .86);
+    k *= 1. - .045 * smoothstep(1.17, 1., q.y) * smoothstep(2.7, 3., q.z) * smoothstep(4.1, 3.8, q.z); }
+  if (q.z > 5.59){ vec2 s = vec2(q.x - ${SX}, q.y - 1.2); k *= 1. - .08 * exp(-(s.x * s.x / .005 + s.y * s.y / .009)); }
+  return k; }`; }
 function wallTone(){ return '(1. + .04 * (.6 * sin(q.x * 1.7 + q.z * .9 + q.y * 1.3 + .4) * sin(q.z * 2.3 - q.y * 1.1 + 1.9) + .4 * sin(q.x * 3.1 - q.z * 2.7 + q.y * 2.9 + 3.)))'
   + ' * (q.y > .079 ? 1. - .22 * exp(-(q.y - .08) / .035) : 1.)'; } // crease over the 8 cm skirting (1.5 cm proud)
 function skirtTone(){ return '(.78 + .22 * smoothstep(0., .03, q.y))'; } // the board's foot, where it meets the floor
