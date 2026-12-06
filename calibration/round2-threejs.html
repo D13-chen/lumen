@@ -338,10 +338,10 @@ function r2Pbr(p, { boxUv = null } = {}){
   };
   m.userData.aoSkip = local.uR2AoSkip.value; if (boxUv) m.userData.boxUv = boxUv; PBR.mats.push(m); return m;
 }
-// round 4 (issue #22), walk only: signs of use on the wooden furniture, "lived in", not dirty. ?wear=0|1|2 (default 0 while the levels
-// are compared). 1: a little less saturation (oiled walnut, not orange), uneven lacquer sheen, rubbed bevels; 2: adds cup rings on the tops,
+// round 4 (issue #22), walk only: signs of use on the wooden furniture, "lived in", not dirty. ?wear=0|1|2 (default 2, the user's pick;
+// 0 = none, for A/B). 1: a little less saturation (oiled walnut, not orange), uneven lacquer sheen, rubbed bevels; 2: adds cup rings on the tops,
 // faint scratches and a darker foot. Everything is scaled by uR2Walk, so the fixed frame is untouched (parity 0).
-const WEAR = { value: Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('wear') || 0))) };
+const WEAR = { value: Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('wear') || 2))) };
 const WEAR_RINGS = [[1.68, 2.18], [1.80, 4.45], [.35, .30], [-1.52, 3.20]]; // x, z: nightstand A by the mug, nightstand B, sideboard, side table by the cup
 function wear(m){
   const pc = m.onBeforeCompile; m.customProgramCacheKey = () => 'r2wear';
