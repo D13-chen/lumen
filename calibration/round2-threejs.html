@@ -776,7 +776,7 @@ function buildBedroom(){
     if (q.transparent){ m.transparent = true; m.opacity = q.opacity; m.depthWrite = false; m.side = THREE.FrontSide; o.castShadow = false; } // glTF BLEND glass (clock face, frame glass): keep it see-through
     m.userData.ph = { model: name, mat: q.name, map: q.map && q.map.colorSpace, rough: q.roughnessMap && q.roughnessMap.colorSpace, nor: q.normalMap && q.normalMap.colorSpace,
       metalWas: q.metalness, metalMapWas: !!q.metalnessMap, vcol: !!o.geometry.attributes.color };
-    if (PAL && q.name === 'modern_arm_chair_01_pillow') m = pfab([.13, .12, .105], 9); // #28 ?pal: the cushions' map averages linear .006 (blacker than
+    if (PAL && q.name === 'modern_arm_chair_01_pillow') m = pfab([.21, .19, .16], 9); // #28 ?pal: the cushions' map averages linear .006 (blacker than
     // velvet: a hole in the dark reading corner) and brightened it showed stains; charcoal (.05) still read as a hole in this corner, so the room's woven fabric in a warm grey wool
     if (name === 'side_table_01') wear(m); if (PBR.env) m.envMap = PBR.env; m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
   PBR.calWood = r2Pbr({ color: lin(ALB.walnut), roughness: .8, metalness: 0, side: THREE.DoubleSide }); // audit only: a model painted with the hand-made walnut's albedo
