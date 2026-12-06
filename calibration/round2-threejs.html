@@ -2287,6 +2287,7 @@ const gradeU = {
   uL: { value: V3(0, -1, 0) }, uSun: { value: V3(1, 1, 1) }, uHaze: { value: LOOK.haze }, uHazeK: { value: 2 }, uExpo: { value: LOOK.exposure },
 };
 if (dust.u) dust.u.uShadowM.value = sun.shadow.matrix;
+const HZQ = Q.get('hz') === '1'; // #34 comparison only (issue #18): haze march with 48 steps instead of 24 (walk already jitters with interleaved-gradient noise)
 const GRADE_FS = `
 #include <packing>
 uniform sampler2D uScene,uShadow; uniform mat4 uShadowM;
@@ -2305,8 +2306,8 @@ void main(){
   vec3 ro=uCam,rd=normalize(vec3((px.x-uC.x)/uF,-(px.y-uC.y)/uF,-1.));
   float t0=(4.-ro.z)/rd.z;
   if(uHaze>0.&&tH>t0){
-    float dt=(tH-t0)/24.,j=rnd3(uvec3(uvec2(gl_FragCoord.xy),7u)),cs=dot(uL,-rd),g=.55,ph=(1.-g*g)/pow(1.+g*g-2.*g*cs,1.5),acc=0.;
-    for(int i=0;i<24;i++){acc+=sunVis(ro+rd*(t0+(float(i)+j)*dt));}
+    float dt=(tH-t0)/${HZQ ? '48.' : '24.'},j=rnd3(uvec3(uvec2(gl_FragCoord.xy),7u)),cs=dot(uL,-rd),g=.55,ph=(1.-g*g)/pow(1.+g*g-2.*g*cs,1.5),acc=0.;
+    for(int i=0;i<${HZQ ? 48 : 24};i++){acc+=sunVis(ro+rd*(t0+(float(i)+j)*dt));}
     col+=uHaze*uHazeK*ph*uSun*acc*dt; }
   gl_FragColor=vec4(oetf(aces(uExpo*col)),1.);
 }`;
