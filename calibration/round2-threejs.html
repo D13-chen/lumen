@@ -338,6 +338,41 @@ function r2Pbr(p, { boxUv = null } = {}){
   };
   m.userData.aoSkip = local.uR2AoSkip.value; if (boxUv) m.userData.boxUv = boxUv; PBR.mats.push(m); return m;
 }
+// round 4 (issue #22), walk only: signs of use on the wooden furniture, "lived in", not dirty. ?wear=0|1|2 (default 0 while the levels
+// are compared). 1: a little less saturation (oiled walnut, not orange), uneven lacquer sheen, rubbed bevels; 2: adds cup rings on the tops,
+// faint scratches and a darker foot. Everything is scaled by uR2Walk, so the fixed frame is untouched (parity 0).
+const WEAR = { value: Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('wear') || 0))) };
+const WEAR_RINGS = [[1.68, 2.18], [1.80, 4.45], [.35, .30], [-1.52, 3.20]]; // x, z: nightstand A by the mug, nightstand B, sideboard, side table by the cup
+function wear(m){
+  const pc = m.onBeforeCompile; m.customProgramCacheKey = () => 'r2wear';
+  m.onBeforeCompile = sh => { pc(sh); sh.uniforms.uR2Wear = WEAR; const a = '#include <normal_fragment_maps>';
+    if (!sh.fragmentShader.includes(a)) throw new Error('wear patch failed');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uR2Wear;\nvoid main() {').replace(a, a + `
+  { float w = uR2Wear * uR2Walk;
+    if (w > 0.) {
+      vec3 q = vR2W, fn = normalize(cross(dFdx(vR2W), dFdy(vR2W)));
+      float l1 = clamp(w, 0., 1.), l2 = clamp(w - 1., 0., 1.), top = smoothstep(.85, .97, abs(fn.y));
+      float lum = dot(diffuseColor.rgb, vec3(.2126, .7152, .0722));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), .3 * l1);
+      float n = .5 + .5 * sin(q.x * 7.3 + q.z * 5.1 + q.y * 3.7) * sin(q.z * 9.7 - q.x * 4.3 + 1.7);
+      roughnessFactor *= mix(1., mix(mix(.75, 1.05, n), mix(.42, .78, n), top), l1);
+      float curv = length(fwidth(normalize(vNormal))) / max(length(fwidth(vR2W)), 1e-5), e = smoothstep(30., 90., curv) * smoothstep(.12, .2, q.y) * l1;
+      diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + .006, .8 * e); roughnessFactor = mix(roughnessFactor, min(1., roughnessFactor * 1.35), e);
+      if (l2 > 0.) {
+        diffuseColor.rgb *= 1. - .15 * l2 * (1. - smoothstep(.03, .16, q.y));
+        float rg = 0.;
+        ${WEAR_RINGS.map(([x, z]) => `rg = max(rg, exp(-pow((length(q.xz - vec2(${x.toFixed(3)}, ${z.toFixed(3)})) - .034) / .0028, 2.)));`).join(' ')}
+        rg *= top * step(.4, q.y) * step(q.y, .65) * l2;
+        diffuseColor.rgb *= 1. - .3 * rg; roughnessFactor = mix(roughnessFactor, min(1., roughnessFactor * 1.5 + .1), rg);
+        vec2 cg = floor(q.xz / .11), c = (cg + .5) * .11; float h = fract(sin(dot(cg, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(h * 91.7);
+        vec2 dr = vec2(cos(h * 6.283), sin(h * 6.283)), dq = q.xz - c - (h2 - .5) * .04;
+        float dl = abs(dot(dq, vec2(-dr.y, dr.x))), aw = max(.0005, fwidth(dl));
+        float sc = (1. - smoothstep(.0, aw, dl)) * (1. - smoothstep(.02, .045, abs(dot(dq, dr)))) * step(.45, h2) * top * l2;
+        diffuseColor.rgb *= 1. + .35 * sc; roughnessFactor = mix(roughnessFactor, min(1., roughnessFactor + .3), sc);
+      }
+    } }`); };
+  return m;
+}
 // second UV set (uv1, for the veneer normal/roughness maps) from the part's position in its parent, s metres per tile, per box face (groups) or per vertex normal; rot swaps u and v
 function boxUv(m, s, rot){
   const g = m.geometry, p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv1 || g.setAttribute('uv1', new THREE.BufferAttribute(new Float32Array(p.count * 2), 2)).attributes.uv1, o = m.position, ax = new Int8Array(p.count).fill(-1);
@@ -734,7 +769,7 @@ function buildBedroom(){
   const pfab = (c, rep = 3, side = THREE.DoubleSide, ns = .6) => { const t = LT.clone(); t.repeat.set(rep, rep); t.needsUpdate = true;
     const n = PBR.lN.clone(); n.repeat.set(rep * PBR.weave, rep * PBR.weave); PBR.clones.push(n);
     return r2Pbr({ map: t, color: albedoFor(c, LT), side, normalMap: n, normalScale: new THREE.Vector2(ns, -ns), roughness: .93, metalness: 0 }); };
-  const pwood = (v = false, alb = ALB.walnut) => r2Pbr({ map: PBR.wD, color: albedoFor(alb, PBR.wD), normalMap: PBR.wN, normalScale: new THREE.Vector2(PBR.wood.n, PBR.wood.n), roughnessMap: PBR.wR, roughness: 1, metalness: 0 }, { boxUv: [PBR.wood.s, v] });
+  const pwood = (v = false, alb = ALB.walnut) => wear(r2Pbr({ map: PBR.wD, color: albedoFor(alb, PBR.wD), normalMap: PBR.wN, normalScale: new THREE.Vector2(PBR.wood.n, PBR.wood.n), roughnessMap: PBR.wR, roughness: 1, metalness: 0 }, { boxUv: [PBR.wood.s, v] }));
   // a Poly Haven model's materials rebuilt as r2Pbr (so it gets the PCSS / bounce / AO patch); sk = its AO skip range
   // round 3: no per-model tint. The glTF albedo is sRGB (decoded by the loader), roughness/normal linear; metalness forced to 0
   // (glTF's metallicFactor defaults to 1 with the arm map's blue channel); the env map is set on every PBR.mats entry after capture
@@ -743,7 +778,7 @@ function buildBedroom(){
     if (q.transparent){ m.transparent = true; m.opacity = q.opacity; m.depthWrite = false; m.side = THREE.FrontSide; o.castShadow = false; } // glTF BLEND glass (clock face, frame glass): keep it see-through
     m.userData.ph = { model: name, mat: q.name, map: q.map && q.map.colorSpace, rough: q.roughnessMap && q.roughnessMap.colorSpace, nor: q.normalMap && q.normalMap.colorSpace,
       metalWas: q.metalness, metalMapWas: !!q.metalnessMap, vcol: !!o.geometry.attributes.color };
-    m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
+    if (name === 'side_table_01') wear(m); m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
   PBR.calWood = r2Pbr({ color: lin(ALB.walnut), roughness: .8, metalness: 0, side: THREE.DoubleSide }); // audit only: a model painted with the hand-made walnut's albedo
   BED.aoL = []; const walkAo = (a, b, r = 0) => { BED.aoL.push(G.uR2AoN.value); addAo(a, b, r); }; // starts 3 cm up, so the floor under it is outside the box
   const skip = (a0, ms) => { for (const m of ms) m.userData.aoSkip.set(a0, G.uR2AoN.value); };
