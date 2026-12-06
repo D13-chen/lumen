@@ -2,13 +2,13 @@
 Per turn: walk mode, spawn pose, bench(120) as in walk.py for grid/blinds/leaves; also 'window grid' as a reference.
 Reports per side the median of the per-turn medians, and B - A. Rule: |B-A| <= 0.3 ms = noise; > 0.3 ms = B's cost.
 usage: python -X utf8 abbench.py <out.txt> <urlA> <urlB> [rounds=5]"""
-import sys, json, statistics, time
+import os, sys, json, statistics, time
 from playwright.sync_api import sync_playwright
 out, A, B = sys.argv[1:4]; R = int(sys.argv[4]) if len(sys.argv) > 4 else 5
 WIN = {"p": [-.6, 1.45, 2.1], "look": [-2, 1.5, 2.1]}
 res = {"A": [], "B": []}; errs = []; log = []
 with sync_playwright() as p:
-    b = p.chromium.launch(channel="msedge")
+    b = p.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     for r in range(R):
         for side, url in (("A", A), ("B", B)):
             pg = b.new_page(viewport={"width": 1280, "height": 720})
