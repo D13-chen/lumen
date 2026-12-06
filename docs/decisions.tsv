@@ -123,3 +123,4 @@
 2026-12-05	質感第 3 段：剩下的程序木紋換照片木紋（#20）	2×2 實驗：程序胡桃木紋是卡通感主因；走動模式的矮櫃/門/門框/衣帽架/衣櫃抽屜與衣架改用 Poly Haven dark_wood（pwood）；矮櫃桌面和腳只在走動模式換，固定畫面 parity 0 px；gates wood20 ALL GATES PASS（B-A −0.10/+0.00/+0.00）	tools/check/out/wood20/gates.txt
 2026-12-06	質感第 4 段：家具使用痕跡（#22），預設強度中	使用者：家具太卡通但要保留溫馨；走動模式的木頭家具加降飽和/光澤不均/邊角磨/杯印/刮痕/底部微暗，三級對照後使用者選中（wear=2）；#16/#19/#21/#23 疊起來依序合併，閘門在合併後的版本跑	tools/check/out/wear22/gates.txt
 2026-12-06	發佈 Version 19	使用者（repo 擁有者）要求合併並更新正式連結；#16→#19→#21→#23 依序 merge commit 合併（擁有者授權用 --admin），合併後的 main 與閘門 wear22 跑的版本相同；artifact 新增 bedtop.json、laundry.json，_live.html 換成新版	tools/check/out/wear22/gates.txt
+2026-12-06	質感第 5 段：走動模式調色（#26），預設 grade=2	使用者看 V19 仍覺得太假，對照真實臥室參考圖發現畫面灰濛偏暗；前四段在玩家視角幾乎沒變（mean 0.1–0.5），所以改整體調色（曝光 1.3、S 曲線 .4、黑點 .035、白平衡），只在走動模式；使用者授權由我選級並合併發佈	tools/check/out/grade26/gates.txt
