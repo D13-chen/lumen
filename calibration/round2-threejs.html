@@ -1203,9 +1203,14 @@ function buildBedroom(){
     const rose = at(mesh(new THREE.CylinderGeometry(.024, .026, .012, 20), csM, B), X, H, Z - .006); rose.rotation.x = Math.PI / 2;
     at(toteHk, X, H + .01, Z - .012 - .11); toteHk.rotation.y = Math.PI; B.add(toteHk); }
   const toteM = fab([.45, .40, .32], 4), tg = at(new THREE.Group(), 0, -.217, .02); tg.rotation.set(0, .07, .035); toteHk.add(tg);
-  const tr = []; for (let r = 0; r <= 8; r++){ const t = r / 8, y = -.34 * t, hd = .025 + .025 * t, bul = 1 + .05 * Math.sin(Math.PI * t * .9), ring = [];
-    for (let i = 0; i < 28; i++){ const a = i / 28 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), xn = Math.sign(ca) * Math.abs(ca) ** .25;
-      ring.push([.12 * xn * bul, y + (r === 8 ? .004 * Math.sin(a * 3) - .012 * (1 - xn * xn) : 0), hd * Math.sign(sa) * Math.abs(sa) ** .4 + .004 * Math.sin(ca * 6) * t]); }
+  // #42: it read as a stiff paper bag; now the cloth hangs from the straps: the mouth sags between them and its outer corners droop, two
+  // drag folds run from each strap root toward the middle, the mouth is pulled a little narrow and the weight bellies the bottom
+  const tr = [], RW = 24; for (let r = 0; r <= RW; r++){ const t = r / RW, y = -.34 * t, hd = .025 + .025 * t, bul = (1 + .05 * Math.sin(Math.PI * t * .9)) * (.93 + .07 * Math.min(1, t / .3)), ring = [];
+    for (let i = 0; i < 40; i++){ const a = i / 40 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), xn = Math.sign(ca) * Math.abs(ca) ** .25, x = .12 * xn * bul, ax = Math.abs(x);
+      let yy = y + (r === RW ? .004 * Math.sin(a * 3) - .012 * (1 - xn * xn) : 0);
+      const top = Math.max(0, 1 - t / .22); yy -= top * (.009 * Math.max(0, 1 - (x / .07) ** 2) + .016 * Math.max(0, (ax - .07) / .05) ** 1.5); // sag between the straps, corners droop
+      const fx = .07 * (1 - Math.min(1, t / .5)), fold = Math.exp(-(((ax - fx) / .022) ** 2)) * Math.max(0, 1 - t / .6) * Math.min(1, t / .06); // drag folds
+      ring.push([x, yy, hd * Math.sign(sa) * Math.abs(sa) ** .4 * (1 + .25 * Math.max(0, (t - .6) / .4)) + .004 * Math.sin(ca * 6) * t + Math.sign(sa) * .015 * fold]); }
     tr.push(ring); }
   mesh(loftGeo(tr), toteM, tg);
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tr[0].map(p => V3(p[0], p[1] - .003, p[2])), true), 56, .0032, 6), toteM, tg); // hemmed rim
