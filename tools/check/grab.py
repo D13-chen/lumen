@@ -1,6 +1,9 @@
 """#79 grab gate (2026-12-07): the walk mode's pick-up / set-down / throw system.
 
 Checks, on the desktop page (mouse) and a phone-sized touch page:
+- the full list of things (#81: 22), so a registration lost to a stray comment fails here;
+- each thing set on the floor and back on its own spot (underside within 3 mm both times);
+- a big thing (the backpack) set against the front wall and the mug held with the walker's nose at that wall both stay inside it;
 - every thing starts where it was built (underside on its surface, within 3 mm);
 - pick up + set down on a known surface (floor y 0, the nightstand A top y .52 where the mug stood): underside within 3 mm;
 - taking the top book off nightstand B drops the reading glasses onto the next book's top (.604) within 3 mm;
@@ -16,6 +19,9 @@ from playwright.sync_api import sync_playwright
 out = sys.argv[1] if len(sys.argv) > 1 else "out/grab"; os.makedirs(out, exist_ok=True)
 url = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8772/round2-threejs.html"
 ROOM = [-1.95, .02, 1.98, 5.58]
+NAMES = ["phone", "mug", "key", "nsbook", "glasses", "clock", "ring", "glass", "bedbook", "saucer", "teacup", "plate", "slipperL", "slipperR",
+         "backpack", "succulent", "budvase", "candle", "frame", "vase", "plant", "wbasket"]
+ROUND = ["teacup", "plate", "glass", "ring", "bedbook", "slipperL", "slipperR", "backpack", "succulent", "budvase", "candle", "frame", "vase", "plant", "wbasket", "saucer"]
 START = {"phone": .52, "mug": .52, "nsbook": .604, "clock": .52}
 PLACE = [("mug", [1.3, 0, 1.0], 0), ("phone", [1.63, .52, 2.11], .52), ("key", [1.45, 0, 1.25], 0), ("clock", [1.2, 0, .75], 0)]
 THROW = [("key", -math.pi / 2), ("mug", math.pi / 2), ("clock", 0), ("phone", math.pi)]  # yaw: 0 looks toward -z (window wall side)
@@ -38,7 +44,16 @@ with sync_playwright() as p:
     br = p.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     # ---- desktop page
     pg = br.new_page(viewport={"width": 1280, "height": 800}); setup(pg, pg.click); ev = pg.evaluate
-    names = ev("__r2.grab.list()"); rec("registered", set(names) >= {"phone", "mug", "key", "nsbook", "glasses", "clock"}, names=names)
+    names = ev("__r2.grab.list()"); rec("registered", sorted(names) == sorted(NAMES), missing=sorted(set(NAMES) - set(names)), extra=sorted(set(names) - set(NAMES)))
+    for n in ROUND:  # floor and back (things carrying others are left out: what they carried falls off, so their spot is taken)
+        s0 = st(pg, n); t = ev(f"__r2.grab.placeAt('{n}', [1.3, 0, 1.2])"); idle(pg); s1 = st(pg, n)
+        t2 = ev(f"__r2.grab.placeAt('{n}', [{s0['p'][0]}, {s0['base']}, {s0['p'][2]}])"); idle(pg); s2 = st(pg, n)
+        rec(f"floor and back {n}", t is not None and t2 is not None and abs(s1["base"]) <= .003 and abs(s2["base"] - max(0, s0["base"])) <= .003, start=s0["base"], floor=s1["base"], back=s2["base"], moved=[round(a - b, 3) for a, b in zip(s2["p"], s0["p"])])
+    t = ev("__r2.grab.placeAt('backpack', [1.6, 0, 5.57])"); idle(pg); s = st(pg, "backpack")
+    rec("backpack against the wall stays out of it", t is not None and s["bb"][3] <= 5.6 + .005 and abs(s["base"]) <= .003, bb=s["bb"], base=s["base"])
+    ev("__r2.walkPose(" + json.dumps({"p": [.3, 1.45, 5.5], "yaw": math.pi, "pitch": -.2}) + ")"); ev("__r2.grab.pick('mug')"); idle(pg); s = st(pg, "mug")
+    rec("held at the wall stays in the room", s["held"] and s["bb"][3] <= 5.6 + .005, bb=s["bb"], eye=ev("__r2.walkState().p"))
+    ev("__r2.grab.placeAt('mug', [1.63, .52, 2.11])"); idle(pg)
     for n, y in START.items(): s = st(pg, n); rec(f"start {n}", abs(s["base"] - y) <= .003, base=s["base"], want=y)
     g0 = st(pg, "glasses")
     ev("__r2.walkPose(" + json.dumps(pose([1.0, 1.45, 4.9], [1.75, .55, 4.55])) + ")")
