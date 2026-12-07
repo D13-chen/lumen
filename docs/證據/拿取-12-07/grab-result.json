@@ -1,0 +1,183 @@
+[
+ {
+  "check": "registered",
+  "pass": true,
+  "names": [
+   "phone",
+   "mug",
+   "key",
+   "nsbook",
+   "glasses",
+   "clock"
+  ]
+ },
+ {
+  "check": "start phone",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "start mug",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "start nsbook",
+  "pass": true,
+  "base": 0.604,
+  "want": 0.604
+ },
+ {
+  "check": "start clock",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "glasses drop onto the next book",
+  "pass": true,
+  "before": 0.6222,
+  "after": 0.604
+ },
+ {
+  "check": "place nsbook on the floor",
+  "pass": true,
+  "target": [
+   1,
+   0,
+   1.3
+  ],
+  "base": 0
+ },
+ {
+  "check": "place mug",
+  "pass": true,
+  "target": [
+   1.3,
+   0,
+   1
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "place phone",
+  "pass": true,
+  "target": [
+   1.63,
+   0.52,
+   2.11
+  ],
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "place key",
+  "pass": true,
+  "target": [
+   1.45,
+   0,
+   1.25
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "place clock",
+  "pass": true,
+  "target": [
+   1.2,
+   0,
+   0.75
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "throw key",
+  "pass": true,
+  "p": [
+   1.7391,
+   0.9255,
+   2.14
+  ],
+  "base": 0.9255
+ },
+ {
+  "check": "throw mug",
+  "pass": true,
+  "p": [
+   -1.9373,
+   0,
+   1.86
+  ],
+  "base": 0
+ },
+ {
+  "check": "throw clock",
+  "pass": true,
+  "p": [
+   0.74,
+   0.52,
+   0.1891
+  ],
+  "base": 0.52
+ },
+ {
+  "check": "throw phone",
+  "pass": true,
+  "p": [
+   0.46,
+   0.009,
+   4.6811
+  ],
+  "base": 0.009
+ },
+ {
+  "check": "mouse click picks the mug",
+  "pass": true,
+  "cursor": "pointer",
+  "hint": "點一下　拿起杯子"
+ },
+ {
+  "check": "mouse click sets it on the floor",
+  "pass": true,
+  "p": [
+   1.3,
+   0,
+   1
+  ],
+  "base": 0
+ },
+ {
+  "check": "exit puts the held thing back",
+  "pass": true,
+  "before": [
+   1.8218,
+   0.604,
+   4.5755
+  ],
+  "after": [
+   1.8218,
+   0.604,
+   4.5755
+  ]
+ },
+ {
+  "check": "tap picks the phone, the throw button shows",
+  "pass": true,
+  "display": "block"
+ },
+ {
+  "check": "the button throws it into the room",
+  "pass": true,
+  "p": [
+   -1.9038,
+   0,
+   1.86
+  ],
+  "base": 0
+ }
+]

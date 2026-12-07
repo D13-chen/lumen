@@ -66,6 +66,8 @@ else:
     o = run("errs", PY + ["errs.py", U], 120) or ""; w(o.strip()[-300:]); verdict["errs"] = "pass" if '"ready":true,"error":null' in o.replace(" ", "") and len(o.strip().splitlines()) == 1 else "fail"  # errs.py prints only error lines + the state line
     o = run("interact", PY + ["interact.py", f"{O}/interact"], 300) or ""; w("\n".join(l for l in o.splitlines() if '"pass": true' not in l)[-800:])
     verdict["interact"] = "pass" if "ALL PASS" in o else "fail"
+    o = run("grab", PY + ["grab.py", f"{O}/grab", U], 240) or ""; w(chr(10).join(l for l in o.splitlines() if '"pass": true' not in l)[-800:])  # #79 pick up / set down / throw
+    verdict["grab"] = "pass" if "ALL PASS" in o else "fail"
     o = run("abbench", PY + ["abbench.py", f"{O}/ab.txt", A, U, os.environ.get("AB_ROUNDS", "5")], 420 + 60 * max(0, int(os.environ.get("AB_ROUNDS", "5")) - 5)) or ""; w(o.strip()[-400:])
     m = re.search(r"B-A spawn ([+-][\d.]+)/([+-][\d.]+)/([+-][\d.]+)", o); mb = re.search(r"B median spawn ([\d.]+)/([\d.]+)/([\d.]+)", o)
     if m and mb:
@@ -76,6 +78,6 @@ else:
     o = run("budget", PY + ["budget.py"], 60) or ""; w(o.strip()[-500:]); verdict["budget"] = "pass" if "verdict PASS" in o else "fail"
     o = run("pubfiles", PY + ["pubfiles.py", f"{O}/files.json", U], 240) or ""; w(o.strip()[-500:]); verdict["pubfiles"] = "pass" if "verdict PASS" in o else "fail"
 w(f"total {time.time() - T0:.0f}s"); w("VERDICT", json.dumps(verdict, ensure_ascii=False))
-KEYS = {"probe", "parity", "measure", "errs", "interact", "perf", "mobile", "walkbtn", "budget", "pubfiles", "crlf"}  # 11 gates (9 + #10 walkbtn + #28 crlf)
+KEYS = {"probe", "parity", "measure", "errs", "interact", "grab", "perf", "mobile", "walkbtn", "budget", "pubfiles", "crlf"}  # 12 gates (9 + #10 walkbtn + #28 crlf + #79 grab)
 ok = set(verdict) == KEYS and all(v == "pass" for v in verdict.values())
 w("ALL GATES", "PASS" if ok else "NOT PASSED"); sys.exit(0 if ok else 1)
