@@ -1,0 +1,84 @@
+"""#79 grab gate (2026-12-07): the walk mode's pick-up / set-down / throw system.
+
+Checks, on the desktop page (mouse) and a phone-sized touch page:
+- every thing starts where it was built (underside on its surface, within 3 mm);
+- pick up + set down on a known surface (floor y 0, the nightstand A top y .52 where the mug stood): underside within 3 mm;
+- taking the top book off nightstand B drops the reading glasses onto the next book's top (.604) within 3 mm;
+- a throw from the middle of the room toward each wall ends at rest inside the room, below 1.2 m;
+- real input: a mouse click on the mug picks it up, a click on the open floor at the centre sets it down (within 3 mm of 0);
+  on the touch page a tap picks up the phone, the "丟出去" button throws it, and it lands inside the room;
+- leaving walk mode while holding something puts it back where it last rested;
+- no page errors.
+usage: python -X utf8 grab.py [outdir] [url]
+"""
+import sys, os, json, math
+from playwright.sync_api import sync_playwright
+out = sys.argv[1] if len(sys.argv) > 1 else "out/grab"; os.makedirs(out, exist_ok=True)
+url = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8772/round2-threejs.html"
+ROOM = [-1.95, .02, 1.98, 5.58]
+START = {"phone": .52, "mug": .52, "nsbook": .604, "clock": .52}
+PLACE = [("mug", [1.3, 0, 1.0], 0), ("phone", [1.63, .52, 2.11], .52), ("key", [1.45, 0, 1.25], 0), ("clock", [1.2, 0, .75], 0)]
+THROW = [("key", -math.pi / 2), ("mug", math.pi / 2), ("clock", 0), ("phone", math.pi)]  # yaw: 0 looks toward -z (window wall side)
+errs, res = [], []
+def pose(p, look):
+    d = [look[i] - p[i] for i in range(3)]; n = math.sqrt(sum(v * v for v in d)); d = [v / n for v in d]
+    return {"p": p, "yaw": math.atan2(-d[0], -d[2]), "pitch": math.asin(d[1])}
+def rec(name, ok, **kw):
+    r = {"check": name, "pass": bool(ok), **kw}; res.append(r); print(json.dumps(r, ensure_ascii=False))
+def setup(pg, click):
+    pg.on("pageerror", lambda e: errs.append(str(e)[:300]))
+    pg.on("console", lambda m: m.type == "error" and errs.append(m.text[:300]))
+    pg.goto(url); pg.wait_for_function("window.__r2 && (__r2.ready || __r2.error)", timeout=90000)
+    click("#walkBtn"); pg.wait_for_function("__r2.walkState().on"); pg.wait_for_timeout(800)
+def idle(pg):
+    pg.wait_for_function("!__r2.grab.busy()", timeout=8000); pg.wait_for_timeout(50)
+def st(pg, n): return pg.evaluate(f"__r2.grab.state('{n}')")
+def in_room(s): return ROOM[0] - .01 <= s["p"][0] <= ROOM[2] + .01 and ROOM[1] - .01 <= s["p"][2] <= ROOM[3] + .01 and s["base"] < 1.2 and s["base"] > -.005
+with sync_playwright() as p:
+    br = p.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
+    # ---- desktop page
+    pg = br.new_page(viewport={"width": 1280, "height": 800}); setup(pg, pg.click); ev = pg.evaluate
+    names = ev("__r2.grab.list()"); rec("registered", set(names) >= {"phone", "mug", "key", "nsbook", "glasses", "clock"}, names=names)
+    for n, y in START.items(): s = st(pg, n); rec(f"start {n}", abs(s["base"] - y) <= .003, base=s["base"], want=y)
+    g0 = st(pg, "glasses")
+    ev("__r2.walkPose(" + json.dumps(pose([1.0, 1.45, 4.9], [1.75, .55, 4.55])) + ")")
+    ok = ev("__r2.grab.pick('nsbook')"); idle(pg); g1 = st(pg, "glasses")
+    rec("glasses drop onto the next book", ok and g0["base"] > .615 and abs(g1["base"] - .604) <= .003 and not g1["anim"], before=g0["base"], after=g1["base"])
+    t = ev("__r2.grab.placeAt('nsbook', [1.0, 0, 1.3])"); idle(pg); s = st(pg, "nsbook")
+    rec("place nsbook on the floor", t is not None and abs(s["base"]) <= .003 and not s["held"], target=t, base=s["base"])
+    for n, q, y in PLACE:
+        t = ev(f"__r2.grab.placeAt('{n}', {json.dumps(q)})"); idle(pg); s = st(pg, n)
+        rec(f"place {n}", t is not None and abs(s["base"] - y) <= .003 and not s["held"], target=t, base=s["base"], want=y)
+    for n, yaw in THROW:
+        ev("__r2.walkPose(" + json.dumps({"p": [.6, 1.45, 2.0], "yaw": yaw, "pitch": .1}) + ")")
+        ok = ev(f"__r2.grab.throw('{n}')"); idle(pg); s = st(pg, n)
+        rec(f"throw {n}", ok and in_room(s) and not s["anim"], p=s["p"], base=s["base"])
+    # real mouse: click the mug (wherever it landed), then the open floor at the centre dot
+    m = st(pg, "mug")["p"]
+    ev("__r2.walkPose(" + json.dumps(pose([m[0] + .5 if m[0] < 1.2 else m[0] - .6, 1.45, m[2] + .6 if m[2] < 4.8 else m[2] - .6], [m[0], .04, m[2]])) + ")"); pg.wait_for_timeout(300)
+    sc = ev("__r2.grab.screen('mug')"); pg.mouse.move(sc["x"], sc["y"]); pg.wait_for_timeout(50)
+    cur = ev("getComputedStyle(document.getElementById('c')).cursor"); hint = ev("document.getElementById('hint').textContent")
+    pg.mouse.click(sc["x"], sc["y"]); idle(pg); s = st(pg, "mug")
+    rec("mouse click picks the mug", s["held"] and cur == "pointer" and "拿起" in hint, cursor=cur, hint=hint)
+    pg.screenshot(path=f"{out}/held-mug.png")
+    ev("__r2.walkPose(" + json.dumps(pose([.9, 1.45, 1.9], [1.3, 0, 1.0])) + ")"); pg.wait_for_timeout(300)
+    pg.mouse.click(640, 400); idle(pg); s = st(pg, "mug")
+    rec("mouse click sets it on the floor", not s["held"] and abs(s["base"]) <= .003, p=s["p"], base=s["base"])
+    # leaving walk mode with something in hand puts it back
+    r0 = st(pg, "glasses"); ev("__r2.grab.pick('glasses')"); idle(pg); pg.click("#walkExit"); pg.wait_for_timeout(200); r1 = st(pg, "glasses")
+    rec("exit puts the held thing back", not r1["held"] and max(abs(a - b) for a, b in zip(r0["p"], r1["p"])) < 1e-3, before=r0["p"], after=r1["p"])
+    # ---- touch page
+    ctx = br.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    tp = ctx.new_page(); setup(tp, tp.tap); ev = tp.evaluate
+    ev("__r2.walkPose(" + json.dumps(pose([1.0, 1.45, 1.9], [1.66, .52, 2.36])) + ")"); tp.wait_for_timeout(300)
+    sc = ev("__r2.grab.screen('phone')"); tp.touchscreen.tap(sc["x"], sc["y"]); idle(tp); s = st(tp, "phone")
+    vis = ev("getComputedStyle(document.getElementById('toss')).display")
+    rec("tap picks the phone, the throw button shows", s["held"] and vis == "block", display=vis)
+    ev("__r2.walkPose(" + json.dumps({"p": [.6, 1.45, 2.0], "yaw": math.pi / 2, "pitch": .1}) + ")"); tp.wait_for_timeout(100)
+    tp.tap("#toss"); tp.wait_for_timeout(100); idle(tp); s = st(tp, "phone")
+    vis = ev("getComputedStyle(document.getElementById('toss')).display")
+    rec("the button throws it into the room", not s["held"] and in_room(s) and vis == "none", p=s["p"], base=s["base"])
+    br.close()
+json.dump(res, open(f"{out}/result.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+print("errors:", errs or "[]")
+print("ALL PASS" if all(r["pass"] for r in res) and not errs else "FAIL")
