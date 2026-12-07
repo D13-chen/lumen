@@ -1,0 +1,395 @@
+[
+ {
+  "check": "registered",
+  "pass": true,
+  "missing": [],
+  "extra": []
+ },
+ {
+  "check": "floor and back teacup",
+  "pass": true,
+  "start": 0.5239,
+  "floor": 0,
+  "back": 0.5239,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back plate",
+  "pass": true,
+  "start": 0.5189,
+  "floor": 0,
+  "back": 0.5181,
+  "moved": [
+   0.0,
+   -0.001,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back glass",
+  "pass": true,
+  "start": 0.52,
+  "floor": 0,
+  "back": 0.52,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back ring",
+  "pass": true,
+  "start": 0.5245,
+  "floor": 0,
+  "back": 0.525,
+  "moved": [
+   0.0,
+   0.001,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back bedbook",
+  "pass": true,
+  "start": 0.5734,
+  "floor": 0,
+  "back": 0.5724,
+  "moved": [
+   0.102,
+   -0.001,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back slipperL",
+  "pass": true,
+  "start": 0.0095,
+  "floor": 0,
+  "back": 0.009,
+  "moved": [
+   -0.041,
+   -0.001,
+   -0.072
+  ]
+ },
+ {
+  "check": "floor and back slipperR",
+  "pass": true,
+  "start": 0.0095,
+  "floor": 0,
+  "back": 0.009,
+  "moved": [
+   0.0,
+   -0.001,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back backpack",
+  "pass": true,
+  "start": -0.0065,
+  "floor": 0,
+  "back": 0,
+  "moved": [
+   0.0,
+   0.006,
+   -0.098
+  ]
+ },
+ {
+  "check": "floor and back succulent",
+  "pass": true,
+  "start": 0.85,
+  "floor": 0,
+  "back": 0.85,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back budvase",
+  "pass": true,
+  "start": 0.85,
+  "floor": 0,
+  "back": 0.85,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back candle",
+  "pass": true,
+  "start": 0.85,
+  "floor": 0,
+  "back": 0.85,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back frame",
+  "pass": true,
+  "start": 0.52,
+  "floor": 0,
+  "back": 0.52,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back vase",
+  "pass": true,
+  "start": 2,
+  "floor": 0,
+  "back": 2,
+  "moved": [
+   0.0,
+   0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back plant",
+  "pass": true,
+  "start": 0.52,
+  "floor": 0,
+  "back": 0.52,
+  "moved": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back wbasket",
+  "pass": true,
+  "start": 2,
+  "floor": 0,
+  "back": 2,
+  "moved": [
+   0.0,
+   0,
+   0.0
+  ]
+ },
+ {
+  "check": "floor and back saucer",
+  "pass": true,
+  "start": 0.5189,
+  "floor": 0,
+  "back": 0.5181,
+  "moved": [
+   0.0,
+   -0.001,
+   0.0
+  ]
+ },
+ {
+  "check": "backpack against the wall stays out of it",
+  "pass": true,
+  "bb": [
+   1.3234,
+   5.2778,
+   1.6735,
+   5.5907
+  ],
+  "base": 0
+ },
+ {
+  "check": "held at the wall stays in the room",
+  "pass": true,
+  "bb": [
+   0.1891,
+   5.4677,
+   0.2711,
+   5.5762
+  ],
+  "eye": [
+   0.3,
+   1.45,
+   5.3
+  ]
+ },
+ {
+  "check": "start phone",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "start mug",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "start nsbook",
+  "pass": true,
+  "base": 0.604,
+  "want": 0.604
+ },
+ {
+  "check": "start clock",
+  "pass": true,
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "glasses drop onto the next book",
+  "pass": true,
+  "before": 0.6222,
+  "after": 0.604
+ },
+ {
+  "check": "place nsbook on the floor",
+  "pass": true,
+  "target": [
+   1,
+   0,
+   1.3
+  ],
+  "base": 0
+ },
+ {
+  "check": "place mug",
+  "pass": true,
+  "target": [
+   1.3,
+   0,
+   1
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "place phone",
+  "pass": true,
+  "target": [
+   1.63,
+   0.52,
+   2.11
+  ],
+  "base": 0.52,
+  "want": 0.52
+ },
+ {
+  "check": "place key",
+  "pass": true,
+  "target": [
+   1.45,
+   0,
+   1.25
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "place clock",
+  "pass": true,
+  "target": [
+   1.2,
+   0,
+   0.75
+  ],
+  "base": 0,
+  "want": 0
+ },
+ {
+  "check": "throw key",
+  "pass": true,
+  "p": [
+   1.7347,
+   0.9253,
+   2.1458
+  ],
+  "base": 0.9253
+ },
+ {
+  "check": "throw mug",
+  "pass": true,
+  "p": [
+   -1.9225,
+   0,
+   1.86
+  ],
+  "base": 0
+ },
+ {
+  "check": "throw clock",
+  "pass": true,
+  "p": [
+   0.74,
+   0.52,
+   0.1891
+  ],
+  "base": 0.52
+ },
+ {
+  "check": "throw phone",
+  "pass": true,
+  "p": [
+   0.46,
+   0.009,
+   4.6806
+  ],
+  "base": 0.009
+ },
+ {
+  "check": "mouse click picks the mug",
+  "pass": true,
+  "cursor": "pointer",
+  "hint": "點一下　拿起杯子"
+ },
+ {
+  "check": "mouse click sets it on the floor",
+  "pass": true,
+  "p": [
+   1.3,
+   0,
+   1
+  ],
+  "base": 0
+ },
+ {
+  "check": "exit puts the held thing back",
+  "pass": true,
+  "before": [
+   1.8218,
+   0.604,
+   4.5755
+  ],
+  "after": [
+   1.8218,
+   0.604,
+   4.5755
+  ]
+ },
+ {
+  "check": "tap picks the phone, the throw button shows",
+  "pass": true,
+  "display": "block"
+ },
+ {
+  "check": "the button throws it into the room",
+  "pass": true,
+  "p": [
+   -1.8834,
+   0,
+   1.86
+  ],
+  "base": 0
+ }
+]

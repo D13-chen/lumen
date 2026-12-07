@@ -825,9 +825,9 @@ function buildBedroom(){
   };
   const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); g.translate(x, y, z); return g; };
   // #79: a thing you can pick up gets its own group, pivot at the middle of its underside, so it can be lifted, turned and set down
-  const grabGroup = (name, label, ms) => { const bb = new THREE.Box3(); for (const m of ms){ m.updateMatrixWorld(true); bb.expandByObject(m); }
+  const grabGroup = (name, label, ms, opt = {}) => { const bb = new THREE.Box3(); for (const m of ms){ m.updateMatrixWorld(true); bb.expandByObject(m); }
     const g = new THREE.Group(), c = bb.getCenter(new THREE.Vector3()); g.position.set(c.x, bb.min.y, c.z); B.add(g); g.updateMatrixWorld(true);
-    for (const m of ms) g.attach(m); return grabReg(name, label, g); };
+    for (const m of ms) g.attach(m); return grabReg(name, label, g, opt); };
   const sheetGeo = (nu, nv, f, up) => { // grid sheet f(u,v)->[x,y,z], u,v in 0..1; wound so the summed normal points along `up`
     const pos = [], idx = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...f(i / nu, j / nv));
@@ -935,7 +935,7 @@ function buildBedroom(){
     const txM = plain([.3, .28, .23]), tl = []; // #32: the back cover's blurb (7 lines, ragged right) and a barcode, so the panel reads as print, not a sticker
     for (let i = 0; i < 9; i++){ const a = .042, b = .093 - (i === 8 ? .025 : .005 * ((i * 5) % 3)), g = xg(prof(b, x => ycv(x) + .003, x => ycv(x) + .0033, 6, a), .0013, 0); g.translate(0, 0, -.05 + i * .0075); tl.push(g); }
     for (let i = 0; i < 9; i++){ const g = xg(prof(.04 + .0012 * (i % 3 + 1), x => ycv(x) + .0031, x => ycv(x) + .0035, 2, .04), .016, 0); g.translate(.004 * i, 0, .062); tl.push(g); }
-    mesh(mergeG(tl), txM, bk).name = 'bed_book';
+    mesh(mergeG(tl), txM, bk).name = 'bed_book'; grabGroup('bedbook', '書', [bk]);
   }
   // #28: the folded-back corner (a flap sheet, edge tubes and a roll) is gone: on the 7 cm duvet it read as a paper triangle; the duvet is whole.
   { // #28: a knit throw folded in four across the foot, and a sweater folded on it. They replace a cloth-simulated throw hanging over the foot
@@ -1052,7 +1052,12 @@ function buildBedroom(){
   at(mesh(new THREE.SphereGeometry(.024, 16, 10), BED.bulbM, B), LX, LY + .29, LZ);
   BED.lampL = new THREE.PointLight(new THREE.Color().setRGB(...LAMP_C), 0, 0, 2); BED.lampL.position.set(LX, LY + .3, LZ); BED.lampL.castShadow = false; scene.add(BED.lampL);
   // phone on charge: the cable drops between the nightstand and the bed to the wall
-  const ph = at(mesh(new THREE.BoxGeometry(.075, .008, .155), plain([.02, .02, .022]), B), 1.66, .524, 2.36); ph.rotation.y = .3; grabGroup('phone', '手機', [ph]);
+  // #81: turned over in the hand it was a plain black slab: now a rounded body, a darker glass face 3 mm in from the edge, and a camera bump on the back
+  const ph = new THREE.Group(); at(ph, 1.66, .52, 2.36); ph.rotation.y = .3; B.add(ph);
+  rbox([-.0375, 0, -.0775], [.0375, .008, .0775], plain([.16, .16, .17]), .0035, ph); // graphite metal: the edges read against the black glass
+  box([-.0345, .0079, -.0745], [.0345, .0083, .0745], plain([.012, .014, .02]), ph);
+  rbox([.012, -.0012, .052], [.03, .0004, .07], plain([.06, .06, .065]), .003, ph); // camera bump (underneath while it lies face up)
+  ph.position.y += .0012; grabGroup('phone', '手機', [ph]);
   const cab = [[1.635, .524, 2.44], [1.605, .525, 2.49], [1.58, .515, 2.515], [1.572, .42, 2.53], [1.6, .15, 2.545], [1.66, .01, 2.55], [1.8, .006, 2.56], [1.93, .05, 2.552], [1.955, .2, 2.545], [1.958, .27, 2.539]].map(v => V3(...v));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cab), 64, .0022, 6), plain([.62, .6, .56]), B);
   box([1.982, .25, 2.522], [2, .3, 2.556], plain(ALB.outlet), B);
@@ -1072,7 +1077,7 @@ function buildBedroom(){
     const kHole = new THREE.Path(); kHole.absarc(-.004, 0, .0032, 0, Math.PI * 2, true); ks.holes.push(kHole);
     const kb = new THREE.ExtrudeGeometry(ks, { depth: .0016, bevelEnabled: true, bevelThickness: .0004, bevelSize: .0004, bevelSegments: 1, curveSegments: 10 });
     kb.scale(.75, .75, 1); kb.rotateX(-Math.PI / 2); place(kb, 1.781, .5272, 2.385, 0, -.3, .03); // 4.2 cm: the dish's flat floor is 4.8 cm across
-    mesh(mergeG(kg), brass, B); grabGroup('key', '鑰匙', [mesh(kb, brass, B)]); // #79: the key is its own mesh now (one more draw call)
+    grabGroup('ring', '戒指', [mesh(mergeG(kg), brass, B)]); grabGroup('key', '鑰匙', [mesh(kb, brass, B)]); // #79: the key is its own mesh now (one more draw call)
   }
   // nightstand B: a stack of books with the reading glasses on top, a glass of water, a small alarm clock
   { const pages = [], pageM = plain([.66, .62, .53]); let topB = null; const top = [[.30, .09, .07], [.12, .16, .2], [.48, .40, .26], [.16, .2, .13]].map((c, k) => { // cover colour per book; spines face the room (-x)
@@ -1092,17 +1097,18 @@ function buildBedroom(){
     const gm = mergeG(gp); place(gm, -1.8, -top, -4.58); place(gm, 1.8, top, 4.58, 0, .5, 0); grabGroup('glasses', '眼鏡', [mesh(gm, plain([.07, .045, .03]), B)]);
   }
   const gl = lathe([[.001, 0], [.03, 0], [.033, .1], [.03, .1], [.027, .006], [.001, .006]], r2Mat({ color: lin([.42, .45, .44]), side: THREE.DoubleSide }), 24); B.add(gl); gl.position.set(1.64, .52, 4.4);
-  at(mesh(new THREE.CircleGeometry(.0295, 24), plain([.46, .5, .5]), B), 1.64, .588, 4.4).rotation.x = -Math.PI / 2; // water
+  const wtr = at(mesh(new THREE.CircleGeometry(.0295, 24), plain([.46, .5, .5]), B), 1.64, .588, 4.4); wtr.rotation.x = -Math.PI / 2; // water
+  grabGroup('glass', '水杯', [gl, wtr]);
   // round 3 (item 8): Poly Haven props (CC0, 1k maps; the 512 copies on phones), replacing the hand-made alarm clock and adding four. Each is
   // set on its surface by its own bounds after the turn and scale: bottom at y, centred on x/z. tris: alarm_clock_01 8985, standing_picture_frame_01
   // 1634, potted_plant_04 8929, wicker_basket_02 17850, ceramic_vase_02 11128 (48,526 in all). Fetched by tools/ph_models.py
   const phProp = (name, x, y, z, ry, s, cast = true, grab = null) => (PBR.small.add(name), phModel(name, sc => { phMesh(sc, [0, 0], name); if (!cast) sc.traverse(o => { o.castShadow = false; }); sc.rotation.y = ry; sc.scale.setScalar(s); sc.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(sc), c = bb.getCenter(new THREE.Vector3()); sc.position.set(x - c.x, y - bb.min.y, z - c.z); B.add(sc); if (grab) grabGroup(...grab, [sc]); }));
   phProp('alarm_clock_01', 1.65, .52, 4.67, -Math.PI / 2 - .5, .75, true, ['clock', '鬧鐘']);       // nightstand B, turned toward the bed, ~10 cm tall
-  phProp('standing_picture_frame_01', 1.9, .52, 2.41, Math.PI - .35, .75);  // nightstand A, behind the mug, facing the room
-  phProp('potted_plant_04', .29, .52, .2, .6, 1);                      // sideboard, left end (the hanging frame doubled the two prints over the bed)
-  phProp('wicker_basket_02', -1.3, 2.0, 5.32, .15, 1, false); // no shadow casting up there: 29k tris out of every shadow pass (A/B +0.2-0.4 ms in blinds mode)                    // on the wardrobe
-  phProp('ceramic_vase_02', -.97, 2.0, 5.3, 0, .8, false);                       // on the wardrobe, 25 cm
+  phProp('standing_picture_frame_01', 1.9, .52, 2.41, Math.PI - .35, .75, true, ['frame', '相框']);  // nightstand A, behind the mug, facing the room
+  phProp('potted_plant_04', .29, .52, .2, .6, 1, true, ['plant', '盆栽']);                      // sideboard, left end (the hanging frame doubled the two prints over the bed)
+  phProp('wicker_basket_02', -1.3, 2.0, 5.32, .15, 1, false, ['wbasket', '籐籃']); // no shadow casting up there: 29k tris out of every shadow pass (A/B +0.2-0.4 ms in blinds mode)                    // on the wardrobe
+  phProp('ceramic_vase_02', -.97, 2.0, 5.3, 0, .8, false, ['vase', '花瓶']);                       // on the wardrobe, 25 cm
 
   // ---- wardrobe on the front wall: two walnut doors (the right one opens), clothes on a rail inside
   a0 = G.uR2AoN.value;
@@ -1228,11 +1234,12 @@ function buildBedroom(){
     const cer = r2Mat({ color: lin([.66, .63, .58]), side: THREE.DoubleSide }), Y = TT + .001;
     const sau = lathe([[.001, 0], [.045, 0], [.068, .012], [.072, .016], [.066, .014], [.045, .005], [.001, .005]], cer, 32); B.add(sau); sau.position.set(TX + .06, Y, TZ + .05);
     const cup = lathe([[.001, .005], [.028, .005], [.036, .02], [.045, .052], [.047, .06], [.044, .06], [.042, .053], [.033, .02], [.001, .013]], cer, 32); B.add(cup); cup.position.set(TX + .06, Y, TZ + .05);
-    at(mesh(new THREE.CircleGeometry(.041, 24), plain([.17, .08, .03]), B), TX + .06, Y + .048, TZ + .05).rotation.x = -Math.PI / 2;
-    at(mesh(new THREE.TorusGeometry(.014, .004, 8, 14, Math.PI * 1.3), cer, B), TX + .06, Y + .04, TZ + .05 + .049).rotation.set(0, Math.PI / 2, -Math.PI / 2 - .5);
+    const tea = at(mesh(new THREE.CircleGeometry(.041, 24), plain([.17, .08, .03]), B), TX + .06, Y + .048, TZ + .05); tea.rotation.x = -Math.PI / 2;
+    const cupH = at(mesh(new THREE.TorusGeometry(.014, .004, 8, 14, Math.PI * 1.3), cer, B), TX + .06, Y + .04, TZ + .05 + .049); cupH.rotation.set(0, Math.PI / 2, -Math.PI / 2 - .5);
     const pl = lathe([[.001, 0], [.05, 0], [.062, .008], [.065, .011], [.06, .01], [.048, .004], [.001, .004]], cer, 32); B.add(pl); pl.position.set(TX - .07, Y, TZ - .06);
     const bis = [[0, 0], [.022, .018]].map(([dx, dz], k) => place(new THREE.CylinderGeometry(.024, .024, .007, 20), TX - .07 + dx - .01, Y + .009 + k * .006, TZ - .06 + dz - .008, k * .2, 0, k * .15));
-    mesh(mergeG(bis), plain([.42, .27, .12]), B);
+    const bisM = mesh(mergeG(bis), plain([.42, .27, .12]), B);
+    grabGroup('saucer', '茶碟', [sau]); grabGroup('teacup', '茶杯', [cup, tea, cupH]); grabGroup('plate', '盤子', [pl, bisM]);
     BED.solid.push([TX - .2, TZ - .25, TX + .2, TZ + .25]);
   }
 
@@ -1330,7 +1337,7 @@ function buildBedroom(){
     const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, j) => { const f = Math.PI * j / 12, w = hw(T0) * 1.04 + .002;
       return V3(X(T0) + .004 * Math.sin(f), .016 + H(T0) * Math.sin(f) ** .8, w * Math.cos(f)); })), 40, .0055, 8, false);
     for (const [x, z, ry, rz] of [[.5, 4.42, .3, 0], [.62, 4.57, -.55, .0]]){ const g = new THREE.Group(); at(g, x, .0095, z); g.rotation.y = ry; g.rotation.z = rz; B.add(g); // on the rug's top (.009)
-      mesh(sole, soM, g); mesh(bed, slM, g); mesh(up, slM, g); mesh(rim, slM, g); } }
+      mesh(sole, soM, g); mesh(bed, slM, g); mesh(up, slM, g); mesh(rim, slM, g); grabGroup(x < .55 ? 'slipperL' : 'slipperR', '拖鞋', [g]); } }
 
   // ---- curtains: linen panels on a brass rod, stacked off the opening (z <= .96 so the beam's near edge, which drifts to -z as it
   // crosses the room, never touches the left stack); closing them narrows the beam to a slit and the panels glow where the sun is behind them
@@ -1625,7 +1632,7 @@ function buildBedroom(){
       C.push(tube([[s * .045, .405, bz(.405) - .01], [s * .06, .34, bz(.34)], [s * .072, .22, bz(.22)], [s * .08, .11, bz(.11)], [s * .09, .06, bz(.06)]], .022, .32, .085));
       Z.push(tube([[s * .09, .065, bz(.06) - .002], [s * .11, .04, bz(.04) - .006], [s * .125, .02, bz(.02) - .012]], .0035, .45, .07)); }
     mesh(mergeG(C), cM, pk); mesh(mergeG(L), lM, pk); mesh(mergeG(Z), zM, pk); mesh(mergeG(M), mM, pk); const pM = fab([.2, .22, .26], 6); mesh(mergeG(M2), pM, pk);
-    skip(b0, [cM, lM, zM, mM, pM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
+    skip(b0, [cM, lM, zM, mM, pM]); const pkS = [.94, 5.3, 1.3, 5.6]; BED.solid.push(pkS); grabGroup('backpack', '背包', [pk], { ao: [b0], solid: pkS });
   }
   { // snake plant in a terracotta pot by the reading corner
     const PX = -1.42, PZ = 4.74, tM = plain([.46, .25, .15]), b0 = G.uR2AoN.value;
@@ -1655,15 +1662,16 @@ function buildBedroom(){
     const rr = mulberry32(404), lv = [];
     for (let i = 0; i < 12; i++){ const a = i * 2.4 + rr(), t = i / 12, g = new THREE.SphereGeometry(.014 - .006 * t, 8, 6); g.scale(1, .45, 2.1 - .8 * t); g.translate(0, 0, .02 - .008 * t);
       place(g, SX, SY + .062 + .012 * t, 1.155, -.55 + .5 * t, a, 0); lv.push(g); }
-    mesh(mergeG(lv), plain([.33, .40, .30]), B);
+    const lvM = mesh(mergeG(lv), plain([.33, .40, .30]), B);
     const vs = lathe([[.001, 0], [.024, 0], [.031, .03], [.03, .07], [.016, .11], [.012, .125], [.015, .13], [.011, .13], [.001, .12]], gl, 28); B.add(vs); vs.position.set(SX, SY, 3.05);
     const st = new THREE.CatmullRomCurve3([V3(SX, SY + .1, 3.05), V3(SX + .004, SY + .2, 3.04), V3(SX + .012, SY + .29, 3.02), V3(SX + .02, SY + .33, 3.0)]);
-    mesh(new THREE.TubeGeometry(st, 12, .0016, 5), plain([.32, .25, .16]), B);
+    const stM = mesh(new THREE.TubeGeometry(st, 12, .0016, 5), plain([.32, .25, .16]), B);
     const jar = lathe([[.001, 0], [.027, 0], [.028, .055], [.025, .055], [.024, .004], [.001, .004]], cg, 24); B.add(jar); jar.position.set(SX + .01, SY, 2.32);
-    at(mesh(new THREE.CylinderGeometry(.023, .023, .035, 20), plain([.78, .74, .64]), B), SX + .01, SY + .022, 2.32);
-    at(mesh(new THREE.CylinderGeometry(.0012, .0012, .01, 4), dark, B), SX + .01, SY + .044, 2.32);
+    const cdl = at(mesh(new THREE.CylinderGeometry(.023, .023, .035, 20), plain([.78, .74, .64]), B), SX + .01, SY + .022, 2.32);
+    const wick = at(mesh(new THREE.CylinderGeometry(.0012, .0012, .01, 4), dark, B), SX + .01, SY + .044, 2.32);
     addAo([SX - .035, SY + .002, 1.122], [SX + .035, SY + .06, 1.188], .033); addAo([SX - .03, SY + .002, 3.02], [SX + .03, SY + .1, 3.08], .03);
     skip(b0, [tc, gl, cg]);
+    grabGroup('succulent', '多肉', [pot, lvM], { ao: [b0] }); grabGroup('budvase', '小花瓶', [vs, stM], { ao: [b0 + 1] }); grabGroup('candle', '蠟燭', [jar, cdl, wick]);
   }
   { // curtain tie-backs (round 3 clip fix 1): a cloth cord from a brass hook on the wall, round the OUTSIDE of each gathered stack (the old band was
     // clamped to x <= -1.835, through the pleats that reach -1.808). The loop is an ellipse 4.2 x 11.8 cm (half-axes) round the bundle (2.5 x 8 cm at
@@ -1781,14 +1789,15 @@ function updHint(){
 // in hand, then drag), set down where the tap or the centre ray lands (only on faces that point up: a wall or a cabinet side drops it onto
 // the surface below), or thrown (Q / the button). No physics engine: a downward ray finds the surface, a footprint check slides it in from
 // an edge, then a short gravity fall with one small bounce settles it upright. Things resting on a picked-up thing drop to what is below.
-const GRAB = { items: {}, list: [], held: null, inspect: false, rot: new THREE.Quaternion(), msg: '', msgT: 0 };
+const GRAB = { items: {}, list: [], held: null, inspect: false, rot: new THREE.Quaternion(), msg: '', msgT: 0, onInit: false };
 const _gray = new THREE.Raycaster(), _gq = new THREE.Quaternion(), _gq2 = new THREE.Quaternion(), _gq3 = new THREE.Quaternion(), _gE = new THREE.Euler(0, 0, 0, 'YXZ');
 const _gv = new THREE.Vector3(), _gv2 = new THREE.Vector3(), _gn = new THREE.Vector3(), _gUp = new THREE.Vector3(0, 1, 0), _gDn = new THREE.Vector3(0, -1, 0), _gTP = new THREE.Vector3(), _gTQ = new THREE.Quaternion();
-const G_REACH = 2.6, G_ROOM = [-1.95, .02, 1.98, 5.58];
-function grabReg(name, label, g){
+const G_REACH = 2.6, G_ROOM = [-2.08, .02, 1.98, 5.58]; // x down to -2.08: the window sill is in the wall's recess
+function grabReg(name, label, g, opt = {}){ // opt.ao: its object-occlusion boxes (moved with it), opt.solid: its walker box (dropped once it is picked up)
   g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3());
-  const it = { name, label, g, h: sz.y, r: Math.hypot(sz.x, sz.z) / 2, meshes: [], anim: null, held: false, hy: 0, relP: new THREE.Vector3(), relQ: new THREE.Quaternion(),
-    rest: { p: g.position.clone(), q: g.quaternion.clone() } };
+  const it = { name, label, g, h: sz.y, r: Math.hypot(sz.x, sz.z) / 2, hx: sz.x / 2, hz: sz.z / 2, meshes: [], anim: null, held: false, hy: 0, relP: new THREE.Vector3(), relQ: new THREE.Quaternion(),
+    rest: { p: g.position.clone(), q: g.quaternion.clone() }, on: null, solid: opt.solid || null,
+    ao: (opt.ao || []).map(i => ({ i, a: G.uR2AoA.value[i].clone().sub(g.position), b: G.uR2AoB.value[i].clone().sub(g.position) })) };
   g.traverse(o => { if (o.isMesh){ o.userData.grab = it; it.meshes.push(o); } });
   GRAB.items[name] = it; GRAB.list.push(it); return it;
 }
@@ -1804,10 +1813,37 @@ function hitN(h, n){ // world normal of a ray hit, turned to face the ray (doubl
   if (!h.face) return n.set(0, 1, 0);
   n.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (n.dot(_gray.ray.direction) > 0) n.negate(); return n;
 }
-function restAt(x, z, y0, vis){ // height of the first upward face below (x, y0, z)
-  _gray.set(_gv.set(x, y0, z), _gDn); _gray.near = 0; _gray.far = y0 + .5;
-  for (const h of _gray.intersectObjects(vis, false)) if (hitN(h, _gn).y > .5) return h.point.y;
+function restAt(x, z, y0, vis){ // height of the first upward face below (x, y0, z); restAt.obj is what it hit
+  _gray.set(_gv.set(x, y0, z), _gDn); _gray.near = 0; _gray.far = y0 + .5; restAt.obj = null;
+  for (const h of _gray.intersectObjects(vis, false)) if (hitN(h, _gn).y > .5){ restAt.obj = h.object; return h.point.y; }
   return null;
+}
+function grabAo(it, on){ // its occlusion boxes follow it (parked while it is in hand or moving)
+  for (const { i, a, b } of it.ao){ if (on){ G.uR2AoA.value[i].copy(a).add(it.g.position); G.uR2AoB.value[i].copy(b).add(it.g.position); } else { G.uR2AoA.value[i].set(0, -9, 0); G.uR2AoB.value[i].set(0, -9, 0); } }
+}
+function grabSupport(it, vis){ // what it rests on (a thing you can pick up, or null): found by the same downward ray, so a cup in a saucer counts
+  const own = new Set(it.meshes); restAt(it.g.position.x, it.g.position.z, it.g.position.y + .01, vis.filter(o => !own.has(o)));
+  it.on = restAt.obj && restAt.obj.userData.grab || null;
+}
+function grabClear(it, t, vis){ // keep its footprint off walls and cabinet sides: 8 level rays at two heights push it back out
+  const d = _gv2, yaw = grabYaw(it.g.quaternion), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  for (let k = 0; k < 3; k++){
+    const m = [0, 0, 0, 0]; // the deepest overlap along +x, -x, +z, -z (summing rays pushed a wall-side thing 80 cm away)
+    for (const hy of [Math.max(.015, it.h * .3), Math.max(.02, it.h * .7)]) for (let a = 0; a < 8; a++){
+      d.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); // its half-size that way, from its outline as built, turned by its yaw
+      const rf = Math.abs(d.x * cy - d.z * sy) * it.hx + Math.abs(d.x * sy + d.z * cy) * it.hz;
+      _gray.set(_gv.set(t.x, t.y + hy, t.z), d); _gray.near = 0; _gray.far = rf;
+      const h = _gray.intersectObjects(vis, false).find(h => Math.abs(hitN(h, _gn).y) < .7);
+      if (h){ const o = rf - h.distance; if (d.x > .1) m[0] = Math.max(m[0], o * d.x); if (d.x < -.1) m[1] = Math.max(m[1], -o * d.x); if (d.z > .1) m[2] = Math.max(m[2], o * d.z); if (d.z < -.1) m[3] = Math.max(m[3], -o * d.z); } }
+    const px = m[1] - m[0], pz = m[3] - m[2];
+    if (!px && !pz) break;
+    t.x += px; t.z += pz; const ny = restAt(t.x, t.z, t.y + .05, vis); if (ny !== null && Math.abs(ny - t.y) < .03) t.y = ny;
+  }
+  // the walls win over furniture: in a crowded corner the pushes can cancel, but it never ends up in a wall (x -2 / 2, z 0 / 5.6)
+  const ex = Math.abs(cy) * it.hx + Math.abs(sy) * it.hz, ez = Math.abs(sy) * it.hx + Math.abs(cy) * it.hz;
+  const nx = clamp(t.x, -2 + ex + .002, 2 - ex - .002), nz = clamp(t.z, ez + .002, 5.6 - ez - .002);
+  if (nx !== t.x || nz !== t.z){ t.x = nx; t.z = nz; const ny = restAt(t.x, t.z, t.y + .05, vis); if (ny !== null && Math.abs(ny - t.y) < .03) t.y = ny; }
+  return t;
 }
 function settleAt(it, x, z, y0, vis){ // slide in from an edge or away from something taller, then sit on the highest small bump under the footprint
   let y = restAt(x, z, y0, vis); if (y === null) return null;
@@ -1816,12 +1852,12 @@ function settleAt(it, x, z, y0, vis){ // slide in from an edge or away from some
     let sx = 0, sz = 0, bad = 0, top = y;
     for (let a = 0; a < 6; a++){
       const dx = Math.cos(a * Math.PI / 3) * rr, dz = Math.sin(a * Math.PI / 3) * rr, yy = restAt(x + dx, z + dz, y + .12, vis);
-      if (yy === null || yy < y - .02 || yy > y + .015){ sx -= dx; sz -= dz; bad++; } else top = Math.max(top, yy);
+      if (yy === null || yy < y - .02 || yy > y + .015){ sx -= dx; sz -= dz; bad++; } // #81: no longer lifted onto the highest small bump: in a saucer or a dish that raised it off the floor of the hollow
     }
-    if (!bad) return { x, z, y: top };
+    if (!bad) return grabClear(it, { x, z, y: top }, vis);
     x += sx / bad * .8; z += sz / bad * .8; const ny = restAt(x, z, y + .12, vis); if (ny === null) break; y = ny;
   }
-  return { x, z, y };
+  return grabClear(it, { x, z, y }, vis);
 }
 const inRoom = t => t.x > G_ROOM[0] && t.x < G_ROOM[2] && t.z > G_ROOM[1] && t.z < G_ROOM[3] && t.y < 2.4;
 function grabRay(cx, cy){
@@ -1836,25 +1872,29 @@ function pickGrab(cx, cy, occl){ // the nearest thing at rest under the pointer,
   if (occl){ _gray.far = h.distance - .005; const v = grabVis().filter(o => !o.userData.grab); if (_gray.intersectObjects(v, false).length) return null; }
   return h.object.userData.grab;
 }
-function grabDeps(it){ // things resting on it: their underside at its top, their pivot inside its outline
-  it.g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(it.g);
-  return GRAB.list.filter(o => o !== it && !o.held && !o.anim && Math.abs(o.g.position.y - bb.max.y) < .015
-    && o.g.position.x > bb.min.x - .005 && o.g.position.x < bb.max.x + .005 && o.g.position.z > bb.min.z - .005 && o.g.position.z < bb.max.z + .005);
+function grabDeps(it, out = []){ // things resting on it, and on those
+  for (const o of GRAB.list) if (o.on === it && !o.held && !o.anim && !out.includes(o)){ out.push(o); grabDeps(o, out); }
+  return out;
 }
 function grabPick(it){
   if (!it || GRAB.held || it.held || it.anim) return false;
-  const deps = grabDeps(it);
+  if (!GRAB.onInit){ GRAB.onInit = true; const vis = grabVis(); for (const o of GRAB.list) grabSupport(o, vis); }
+  const deps = grabDeps(it); grabAo(it, false); it.on = null;
+  if (it.solid){ const k = BED.solid.indexOf(it.solid); if (k >= 0) BED.solid.splice(k, 1); }
   it.held = true; GRAB.held = it; GRAB.inspect = false; GRAB.rot.identity();
   it.hy = grabYaw(it.g.quaternion) - WALK.yaw;
   camQ(_gq).invert(); it.relP.copy(it.g.position).sub(WALK.p).applyQuaternion(_gq); it.relQ.copy(_gq).multiply(it.g.quaternion);
-  for (const d of deps) d.anim = { k: 'fall', v: 0, y1: d.g.position.y };
+  for (const d of deps){ d.anim = { k: 'fall', v: 0, y1: d.g.position.y }; grabAo(d, false); }
   if (deps.length){ const vis = grabVis(); for (const d of deps){ const y = restAt(d.g.position.x, d.g.position.z, d.g.position.y + .01, vis); if (y !== null) d.anim.y1 = y; } }
   stage.classList.add('holding'); dirty = true; return true;
 }
 function grabTarget(it, P, Q){ // where the thing in hand wants to be, in camera space
   camQ(_gq2); _gq3.copy(_gq2).invert();
-  if (GRAB.inspect){ Q.setFromAxisAngle(_gUp, WALK.yaw).multiply(GRAB.rot).multiply(_gq.setFromAxisAngle(_gUp, it.hy)); Q.premultiply(_gq3); P.set(0, -.03, -Math.max(.3, it.r * 2.4)); }
+  if (GRAB.inspect){ Q.setFromAxisAngle(_gUp, WALK.yaw).multiply(GRAB.rot).multiply(_gq.setFromAxisAngle(_gUp, it.hy)); Q.premultiply(_gq3); P.set(0, -.03, -clamp(Math.max(it.r, it.h * .6) * 2.6, .2, .75)); } // #81: tall things (the vase) by their height, small ones (a ring) closer
   else { Q.copy(_gq3).multiply(_gq.setFromAxisAngle(_gUp, WALK.yaw + it.hy)); P.set(.14, -.17, -.42 - it.r); }
+  _gv.copy(P).applyQuaternion(_gq2); let s = 1; // the hand point in world offset from the eye: pull it in along the view so the thing stays inside the walls
+  for (const [c, lo, hi] of [['x', -1.93, 1.99], ['z', .01, 5.59]]){ const w = WALK.p[c] + _gv[c]; if (w + it.r > hi && _gv[c] > 0) s = Math.min(s, (hi - it.r - WALK.p[c]) / _gv[c]); if (w - it.r < lo && _gv[c] < 0) s = Math.min(s, (lo + it.r - WALK.p[c]) / _gv[c]); }
+  P.multiplyScalar(Math.max(.35, s));
   return P.sub(_gv.set(0, it.h / 2, 0).applyQuaternion(Q));
 }
 function startSet(it, t, dur){ // from where it is now to just above the spot, upright, then the drop
@@ -1873,7 +1913,7 @@ function grabPlaceRay(cx, cy){ // tap / centre ray: an upward face takes it; any
   grabRay(cx, cy); const h = _gray.intersectObjects(grabVis(), false)[0];
   if (!h){ grabSay('太遠了，再靠近一點'); return null; }
   let x = h.point.x, z = h.point.z, y0 = h.point.y + .03;
-  if (hitN(h, _gn).y <= .7){ const d = _gray.ray.direction, k = .06 / Math.max(.2, Math.hypot(d.x, d.z)); x -= d.x * k; z -= d.z * k; y0 = h.point.y; }
+  if (hitN(h, _gn).y <= .7){ const d = _gray.ray.direction, k = Math.max(.06, it.r + .02) / Math.max(.2, Math.hypot(d.x, d.z)); x -= d.x * k; z -= d.z * k; y0 = h.point.y; }
   const t = grabPlaceAt(it, x, z, y0); if (!t) grabSay('這裡放不下'); return t;
 }
 function grabThrow(){
@@ -1883,7 +1923,7 @@ function grabThrow(){
   it.anim.vis = grabVis(); // after the anim is set, so its own meshes are left out (its inside bottom faces up and caught it in mid-air)
   return true;
 }
-function grabLand(it, x, z, y0, vis){ const t = settleAt(it, x, z, y0, vis) || { x, z, y: 0 }; t.x = clamp(t.x, G_ROOM[0], G_ROOM[2]); t.z = clamp(t.z, G_ROOM[1], G_ROOM[3]); startSet(it, t, .14); }
+function grabLand(it, x, z, y0, vis){ const t = settleAt(it, x, z, y0, vis) || { x, z, y: 0 }; t.x = clamp(t.x, G_ROOM[0] + it.r * .7, G_ROOM[2] - it.r * .7); t.z = clamp(t.z, G_ROOM[1] + it.r * .7, G_ROOM[3] - it.r * .7); startSet(it, t, .14); }
 function grabSay(s){ GRAB.msg = s; GRAB.msgT = performance.now() + 1400; }
 function grabTap(cx, cy){ // a tap that did not drag: true if it was used here
   if (GRAB.held){
@@ -1909,7 +1949,7 @@ function grabStep(dt){
       if (u >= 1) it.anim = { k: 'fall', v: 0, y1: A.y1 };
     } else if (A.k === 'fall'){
       A.v -= 9.8 * dt; p.y += A.v * dt;
-      if (p.y <= A.y1){ p.y = A.y1; if (A.v < -.3) A.v = -A.v * .28; else { it.anim = null; it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion); } }
+      if (p.y <= A.y1){ p.y = A.y1; if (A.v < -.3) A.v = -A.v * .28; else { it.anim = null; it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion); grabAo(it, true); grabSupport(it, grabVis()); } }
     } else { // fly: ballistic, tumbling; a wall or a cabinet side bounces it back at a third of the speed, an upward face catches it
       A.t += dt; _gv.copy(p); A.v.y -= 9.8 * dt; p.addScaledVector(A.v, dt);
       it.g.quaternion.premultiply(_gq.setFromAxisAngle(A.ax, A.w * dt));
@@ -1928,11 +1968,12 @@ function grabStep(dt){
   return mv;
 }
 function grabReset(){ // leaving walk mode: the thing in hand goes back to where it last rested; anything moving finishes at once
-  const H = grabRelease(); if (H){ H.g.position.copy(H.rest.p); H.g.quaternion.copy(H.rest.q); }
+  const H = grabRelease(); if (H){ H.g.position.copy(H.rest.p); H.g.quaternion.copy(H.rest.q); grabAo(H, true); }
   for (const it of GRAB.list){ const A = it.anim; if (!A) continue; it.anim = null;
-    if (A.k === 'fly'){ it.g.position.copy(it.rest.p); it.g.quaternion.copy(it.rest.q); continue; }
+    if (A.k === 'fly'){ it.g.position.copy(it.rest.p); it.g.quaternion.copy(it.rest.q); grabAo(it, true); continue; }
     if (A.k === 'move'){ it.g.position.set(A.p1.x, A.y1, A.p1.z); it.g.quaternion.copy(A.q1); } else it.g.position.y = A.y1;
-    it.rest.p.copy(it.g.position); it.rest.q.copy(it.g.quaternion); }
+    it.rest.p.copy(it.g.position); it.rest.q.copy(it.g.quaternion); grabAo(it, true); }
+  GRAB.onInit = false; // supports are found again on the next pick-up
 }
 
 
@@ -3050,9 +3091,12 @@ window.__r2 = {
     throw(n){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; grabTarget(it, it.relP, it.relQ); grabStep(0); /* start from the hand, as after a real pick-up */ const ok = grabThrow(); dirty = true; return ok; },
     busy(){ return GRAB.list.some(it => it.anim) || (!!GRAB.held && GRAB.held.relP.distanceToSquared(grabTarget(GRAB.held, _gTP, _gTQ)) > 1e-8); },
     state(n){ const it = GRAB.items[n]; it.g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(it.g);
-      return { p: it.g.position.toArray().map(v => +v.toFixed(4)), base: +bb.min.y.toFixed(4), top: +bb.max.y.toFixed(4), held: it.held, anim: it.anim ? it.anim.k : null }; },
+      return { p: it.g.position.toArray().map(v => +v.toFixed(4)), base: +bb.min.y.toFixed(4), top: +bb.max.y.toFixed(4), held: it.held, anim: it.anim ? it.anim.k : null,
+        bb: [bb.min.x, bb.min.z, bb.max.x, bb.max.z].map(v => +v.toFixed(4)), on: it.on ? it.on.name : null }; },
     screen(n){ const it = GRAB.items[n]; grabCenter(it, _hv2).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z }; },
     inspect(){ return GRAB.inspect; },
+    view(n, yaw, pitch){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; GRAB.inspect = true; GRAB.rot.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')); // audit: turn it in front of the eye
+      grabTarget(it, it.relP, it.relQ); grabStep(0); dirty = true; return true; },
   },
   rafStats(){ return iv.length ? { n: iv.length, median: +med(iv).toFixed(2), p95: +pct(iv, .95).toFixed(2) } : null; },
 };
