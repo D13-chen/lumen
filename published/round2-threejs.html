@@ -36,6 +36,10 @@ body.walking{overflow:hidden}
 #stage.walk #hint{display:block;position:absolute;transform:translateX(-50%);padding:3px 10px;border-radius:12px;background:rgba(20,16,12,.5);color:rgba(255,245,230,.85);font-size:12px;letter-spacing:.04em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
 #stage.walk #hint.on{opacity:1}
 #stage.walk canvas.hot{cursor:pointer}
+#toss,#dot{display:none}
+#stage.walk.holding #toss{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:28px;font:inherit;font-size:14px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.3);border-radius:10px;padding:10px 18px;cursor:pointer;touch-action:manipulation}
+#stage.walk #dot{display:block;position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:rgba(255,245,230,.55);box-shadow:0 0 2px rgba(0,0,0,.6);pointer-events:none}
+#stage.walk.touch #dot{display:none}
 #err{display:none;margin:12px auto 0;max-width:640px;color:#c0392b;white-space:pre-wrap;font-size:13px}
 </style>
 <script type="importmap">{"imports":{
@@ -44,7 +48,7 @@ body.walking{overflow:hidden}
 <main>
   <h1>第二輪・three.js 小範例</h1>
   <p class="sub" id="sub">夕陽從左側窗戶斜射進房間。切換光的形狀，看牆上的光影怎麼變。</p>
-  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="fade"></div></div>
+  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><div id="fade"></div></div>
   <div class="controls">
     <div class="row"><span class="lab">光的形狀</span>
       <div class="seg" data-k="mode"><button data-v="grid">窗格</button><button data-v="blinds">百葉窗</button><button data-v="leaves">樹葉</button></div></div>
@@ -813,6 +817,10 @@ function buildBedroom(){
     const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); m.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return m;
   };
   const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); g.translate(x, y, z); return g; };
+  // #79: a thing you can pick up gets its own group, pivot at the middle of its underside, so it can be lifted, turned and set down
+  const grabGroup = (name, label, ms, opt = {}) => { const bb = new THREE.Box3(); for (const m of ms){ m.updateWorldMatrix(true, true); bb.expandByObject(m); } // #83: parents too (the coat's hook group had moved since its last update)
+    const g = new THREE.Group(), c = bb.getCenter(new THREE.Vector3()); g.position.set(c.x, bb.min.y, c.z); B.add(g); g.updateMatrixWorld(true);
+    for (const m of ms) g.attach(m); if (opt.parent){ opt.parent.updateWorldMatrix(true, false); opt.parent.attach(g); } return grabReg(name, label, g, opt); };
   const sheetGeo = (nu, nv, f, up) => { // grid sheet f(u,v)->[x,y,z], u,v in 0..1; wound so the summed normal points along `up`
     const pos = [], idx = [];
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) pos.push(...f(i / nu, j / nv));
@@ -896,6 +904,10 @@ function buildBedroom(){
           geo.computeBoundingBox(); const [x, z, r] = pil[o.name]; o.rotation.set(...r); o.position.set(x, .505 - geo.boundingBox.min.y, z); } // bottom on the sheet (top .5), 5 mm sunk
         o.material = { bed_frame: frameM, bed_mattress: sheetM, bed_duvet: duvetM, bed_cushion: sageM }[o.name] || pilM; o.castShadow = o.receiveShadow = true; o.material.side = THREE.DoubleSide; B.add(o); }
       { const du = B.children.find(o => o.name === 'bed_duvet'); if (du) B.userData.drapeMoved = drapeOn(du); }
+      // #83: registered only now: drapeOn reads each draped mesh's own matrix as its world matrix, so they stay children of B until it has run
+      for (const [n, k] of [['bed_pillow1', 'pillow1'], ['bed_pillow2', 'pillow2']]){ const o = B.children.find(c => c.name === n); if (o) grabGroup(k, '枕頭', [o]); }
+      { const t = B.children.find(c => c.name === 'bed_throw'); if (t) grabGroup('bedthrow', '毯子', [t], { pack: { w: .34, d: .26, h: .075, mat: t.material } }); }
+      { const s = B.children.filter(c => c.name.startsWith('bed_sweater')); if (s.length) grabGroup('sweater', '毛衣', s, { pack: { w: .27, d: .2, h: .05, mat: s[0].material } }); }
       res(); }, undefined, () => rej(new Error('model failed: bed.glb')))));
   }
   const fold = [[1.28, .56, 2.68], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75], [1.28, .575, 4.1]].map(v => V3(v[0], v[1] + dg.userData.pf(Math.min(v[0], 1.28), v[2]), v[2])); // #28: rides on the puff
@@ -920,7 +932,7 @@ function buildBedroom(){
     const txM = plain([.3, .28, .23]), tl = []; // #32: the back cover's blurb (7 lines, ragged right) and a barcode, so the panel reads as print, not a sticker
     for (let i = 0; i < 9; i++){ const a = .042, b = .093 - (i === 8 ? .025 : .005 * ((i * 5) % 3)), g = xg(prof(b, x => ycv(x) + .003, x => ycv(x) + .0033, 6, a), .0013, 0); g.translate(0, 0, -.05 + i * .0075); tl.push(g); }
     for (let i = 0; i < 9; i++){ const g = xg(prof(.04 + .0012 * (i % 3 + 1), x => ycv(x) + .0031, x => ycv(x) + .0035, 2, .04), .016, 0); g.translate(.004 * i, 0, .062); tl.push(g); }
-    mesh(mergeG(tl), txM, bk).name = 'bed_book';
+    mesh(mergeG(tl), txM, bk).name = 'bed_book'; grabGroup('bedbook', '書', [bk]);
   }
   // #28: the folded-back corner (a flap sheet, edge tubes and a roll) is gone: on the 7 cm duvet it read as a paper triangle; the duvet is whole.
   { // #28: a knit throw folded in four across the foot, and a sweater folded on it. They replace a cloth-simulated throw hanging over the foot
@@ -1013,8 +1025,11 @@ function buildBedroom(){
   }
   const NA = nightstand(2.05), NB = nightstand(4.3);
   // drawer contents: a notebook and a pencil
-  at(mesh(new THREE.BoxGeometry(.15, .012, .21), plain([.12, .16, .2]), NA.dg), NA.x0 + .14, .348, NA.z0 + .2).rotation.y = .15;
-  at(mesh(new THREE.CylinderGeometry(.004, .004, .17, 6), plain([.5, .36, .1]), NA.dg), NA.x0 + .26, .346, NA.z0 + .22).rotation.set(Math.PI / 2, 0, .3);
+  const nbk = at(mesh(new THREE.BoxGeometry(.15, .012, .21), plain([.12, .16, .2]), NA.dg), NA.x0 + .14, .348, NA.z0 + .2); nbk.rotation.y = .15;
+  const pcl = at(mesh(new THREE.CylinderGeometry(.004, .004, .17, 6), plain([.5, .36, .1]), NA.dg), NA.x0 + .26, .346, NA.z0 + .22); pcl.rotation.set(Math.PI / 2, 0, .3);
+  // #85: a drawer is a container: what is set down in it becomes its child and slides with it; its contents only offer "pick up" while it is open
+  NA.dg.userData.container = () => BED.ints.drawer.s > .5;
+  grabGroup('notebook', '筆記本', [nbk], { parent: NA.dg }); grabGroup('pencil', '鉛筆', [pcl], { parent: NA.dg });
   // table lamp: sage stoneware base, brass stem, linen shade that glows when lit
   const LX = 1.79, LZ = 2.19, LY = .52;
   const lbase = lathe([[.001, 0], [.05, 0], [.055, .01], [.06, .07], [.045, .15], [.02, .19], [.015, .2], [.001, .2]], plain([.30, .32, .26]), 40); B.add(lbase); lbase.position.set(LX, LY, LZ);
@@ -1037,14 +1052,20 @@ function buildBedroom(){
   at(mesh(new THREE.SphereGeometry(.024, 16, 10), BED.bulbM, B), LX, LY + .29, LZ);
   BED.lampL = new THREE.PointLight(new THREE.Color().setRGB(...LAMP_C), 0, 0, 2); BED.lampL.position.set(LX, LY + .3, LZ); BED.lampL.castShadow = false; scene.add(BED.lampL);
   // phone on charge: the cable drops between the nightstand and the bed to the wall
-  const ph = at(mesh(new THREE.BoxGeometry(.075, .008, .155), plain([.02, .02, .022]), B), 1.66, .524, 2.36); ph.rotation.y = .3;
+  // #81: turned over in the hand it was a plain black slab: now a rounded body, a darker glass face 3 mm in from the edge, and a camera bump on the back
+  const ph = new THREE.Group(); at(ph, 1.66, .52, 2.36); ph.rotation.y = .3; B.add(ph);
+  rbox([-.0375, 0, -.0775], [.0375, .008, .0775], plain([.16, .16, .17]), .0035, ph); // graphite metal: the edges read against the black glass
+  box([-.0345, .0079, -.0745], [.0345, .0083, .0745], plain([.012, .014, .02]), ph);
+  rbox([.012, -.0012, .052], [.03, .0004, .07], plain([.06, .06, .065]), .003, ph); // camera bump (underneath while it lies face up)
+  ph.position.y += .0012; grabGroup('phone', '手機', [ph]);
   const cab = [[1.635, .524, 2.44], [1.605, .525, 2.49], [1.58, .515, 2.515], [1.572, .42, 2.53], [1.6, .15, 2.545], [1.66, .01, 2.55], [1.8, .006, 2.56], [1.93, .05, 2.552], [1.955, .2, 2.545], [1.958, .27, 2.539]].map(v => V3(...v));
   mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(cab), 64, .0022, 6), plain([.62, .6, .56]), B);
   box([1.982, .25, 2.522], [2, .3, 2.556], plain(ALB.outlet), B);
   rbox([1.957, .258, 2.529], [1.983, .284, 2.549], plain([.6, .58, .55]), .004, B); // the plug
   const mugM = r2Mat({ color: lin([.62, .58, .50]), side: THREE.DoubleSide });
   const mug = lathe([[.001, 0], [.036, 0], [.04, .004], [.041, .085], [.038, .089], [.035, .085], [.034, .01], [.001, .01]], mugM, 32); B.add(mug); mug.position.set(1.63, .52, 2.12);
-  at(mesh(new THREE.TorusGeometry(.022, .0055, 8, 16, Math.PI), mugM, B), 1.63, .565, 2.08).rotation.set(0, Math.PI / 2, -Math.PI / 2);
+  const mugH = at(mesh(new THREE.TorusGeometry(.022, .0055, 8, 16, Math.PI), mugM, B), 1.63, .565, 2.08); mugH.rotation.set(0, Math.PI / 2, -Math.PI / 2);
+  grabGroup('mug', '杯子', [mug, mugH]);
   { // a small glazed dish by the lamp with a ring and a key in it
     const dish = lathe([[.001, 0], [.028, 0], [.042, .01], [.047, .017], [.044, .018], [.038, .012], [.024, .005], [.001, .005]], plain([.16, .2, .23]), 32); B.add(dish); dish.position.set(1.79, .52, 2.38); // moved 7.5 cm out for the standing frame (round 3 item 8)
     const kg = []; const ring = new THREE.TorusGeometry(.009, .0022, 10, 40); place(ring, 1.80, .528, 2.364, Math.PI / 2 - .15, 0, 0); kg.push(ring);
@@ -1055,37 +1076,39 @@ function buildBedroom(){
     ks.lineTo(.045, .0018); ks.lineTo(.016, .003); ks.lineTo(.016, .0045); ks.lineTo(.013, .0035); ks.lineTo(Math.cos(.35) * .011, Math.sin(.35) * .011);
     const kHole = new THREE.Path(); kHole.absarc(-.004, 0, .0032, 0, Math.PI * 2, true); ks.holes.push(kHole);
     const kb = new THREE.ExtrudeGeometry(ks, { depth: .0016, bevelEnabled: true, bevelThickness: .0004, bevelSize: .0004, bevelSegments: 1, curveSegments: 10 });
-    kb.scale(.75, .75, 1); kb.rotateX(-Math.PI / 2); place(kb, 1.781, .5272, 2.385, 0, -.3, .03); kg.push(kb); // 4.2 cm: the dish's flat floor is 4.8 cm across
-    mesh(mergeG(kg), brass, B);
+    kb.scale(.75, .75, 1); kb.rotateX(-Math.PI / 2); place(kb, 1.781, .5272, 2.385, 0, -.3, .03); // 4.2 cm: the dish's flat floor is 4.8 cm across
+    grabGroup('ring', '戒指', [mesh(mergeG(kg), brass, B)]); grabGroup('key', '鑰匙', [mesh(kb, brass, B)]); // #79: the key is its own mesh now (one more draw call)
   }
   // nightstand B: a stack of books with the reading glasses on top, a glass of water, a small alarm clock
-  { const pages = [], top = [[.30, .09, .07], [.12, .16, .2], [.48, .40, .26], [.16, .2, .13]].map((c, k) => { // cover colour per book; spines face the room (-x)
+  { const pages = [], pageM = plain([.66, .62, .53]); let topB = null; const top = [[.30, .09, .07], [.12, .16, .2], [.48, .40, .26], [.16, .2, .13]].map((c, k) => { // cover colour per book; spines face the room (-x)
       const w = [.25, .23, .2, .17][k], d = [.18, .165, .14, .12][k], h = [.034, .028, .022, .018][k];
-      return { c, w, d, h, r: [.05, -.12, .2, -.04][k] }; }).reduce((y, { c, w, d, h, r }) => {
+      return { c, w, d, h, r: [.05, -.12, .2, -.04][k] }; }).reduce((y, { c, w, d, h, r }, k) => {
       const cx = 1.8, cz = 4.58, parts = [new THREE.BoxGeometry(d, .003, w), new THREE.BoxGeometry(d, .003, w), new THREE.BoxGeometry(.004, h, w)];
       place(parts[0], 0, h / 2 - .0015, 0); place(parts[1], 0, -h / 2 + .0015, 0); place(parts[2], -d / 2 + .002, 0, 0);
-      const cg = mergeG(parts); place(cg, cx, y + h / 2, cz, 0, r, 0); mesh(cg, plain(c), B);
-      const pb = new THREE.BoxGeometry(d - .008, h - .006, w - .008); place(pb, .002, 0, 0); place(pb, cx, y + h / 2, cz, 0, r, 0); pages.push(pb);
+      const cg = mergeG(parts); place(cg, cx, y + h / 2, cz, 0, r, 0); const cm = mesh(cg, plain(c), B);
+      const pb = new THREE.BoxGeometry(d - .008, h - .006, w - .008); place(pb, .002, 0, 0); place(pb, cx, y + h / 2, cz, 0, r, 0);
+      if (k === 3) topB = [cm, mesh(pb, pageM, B)]; else pages.push(pb); // #79: the top book keeps its own page block so it can be picked up
       return y + h; }, .52);
-    mesh(mergeG(pages), plain([.66, .62, .53]), B);
+    mesh(mergeG(pages), pageM, B); grabGroup('nsbook', '書', topB);
     const gp = []; // folded reading glasses on the top book
     for (const s of [1, -1]){ const L = new THREE.TorusGeometry(.021, .0022, 6, 20); place(L, 1.79, top + .01, 4.58 + s * .026, -1.2, 0, 0); gp.push(L);
       const T = new THREE.BoxGeometry(.1, .002, .003); place(T, 1.84, top + .004, 4.58 + s * .018, 0, s * .04, 0); gp.push(T); }
     const br = new THREE.TorusGeometry(.008, .002, 6, 10, Math.PI); place(br, 1.79, top + .016, 4.58, -1.2, Math.PI / 2, 0); gp.push(br);
-    const gm = mergeG(gp); place(gm, -1.8, -top, -4.58); place(gm, 1.8, top, 4.58, 0, .5, 0); mesh(gm, plain([.07, .045, .03]), B);
+    const gm = mergeG(gp); place(gm, -1.8, -top, -4.58); place(gm, 1.8, top, 4.58, 0, .5, 0); grabGroup('glasses', '眼鏡', [mesh(gm, plain([.07, .045, .03]), B)]);
   }
   const gl = lathe([[.001, 0], [.03, 0], [.033, .1], [.03, .1], [.027, .006], [.001, .006]], r2Mat({ color: lin([.42, .45, .44]), side: THREE.DoubleSide }), 24); B.add(gl); gl.position.set(1.64, .52, 4.4);
-  at(mesh(new THREE.CircleGeometry(.0295, 24), plain([.46, .5, .5]), B), 1.64, .588, 4.4).rotation.x = -Math.PI / 2; // water
+  const wtr = at(mesh(new THREE.CircleGeometry(.0295, 24), plain([.46, .5, .5]), B), 1.64, .588, 4.4); wtr.rotation.x = -Math.PI / 2; // water
+  grabGroup('glass', '水杯', [gl, wtr]);
   // round 3 (item 8): Poly Haven props (CC0, 1k maps; the 512 copies on phones), replacing the hand-made alarm clock and adding four. Each is
   // set on its surface by its own bounds after the turn and scale: bottom at y, centred on x/z. tris: alarm_clock_01 8985, standing_picture_frame_01
   // 1634, potted_plant_04 8929, wicker_basket_02 17850, ceramic_vase_02 11128 (48,526 in all). Fetched by tools/ph_models.py
-  const phProp = (name, x, y, z, ry, s, cast = true) => (PBR.small.add(name), phModel(name, sc => { phMesh(sc, [0, 0], name); if (!cast) sc.traverse(o => { o.castShadow = false; }); sc.rotation.y = ry; sc.scale.setScalar(s); sc.updateMatrixWorld(true);
-    const bb = new THREE.Box3().setFromObject(sc), c = bb.getCenter(new THREE.Vector3()); sc.position.set(x - c.x, y - bb.min.y, z - c.z); B.add(sc); }));
-  phProp('alarm_clock_01', 1.65, .52, 4.67, -Math.PI / 2 - .5, .75);       // nightstand B, turned toward the bed, ~10 cm tall
-  phProp('standing_picture_frame_01', 1.9, .52, 2.41, Math.PI - .35, .75);  // nightstand A, behind the mug, facing the room
-  phProp('potted_plant_04', .29, .52, .2, .6, 1);                      // sideboard, left end (the hanging frame doubled the two prints over the bed)
-  phProp('wicker_basket_02', -1.3, 2.0, 5.32, .15, 1, false); // no shadow casting up there: 29k tris out of every shadow pass (A/B +0.2-0.4 ms in blinds mode)                    // on the wardrobe
-  phProp('ceramic_vase_02', -.97, 2.0, 5.3, 0, .8, false);                       // on the wardrobe, 25 cm
+  const phProp = (name, x, y, z, ry, s, cast = true, grab = null) => (PBR.small.add(name), phModel(name, sc => { phMesh(sc, [0, 0], name); if (!cast) sc.traverse(o => { o.castShadow = false; }); sc.rotation.y = ry; sc.scale.setScalar(s); sc.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(sc), c = bb.getCenter(new THREE.Vector3()); sc.position.set(x - c.x, y - bb.min.y, z - c.z); B.add(sc); if (grab) grabGroup(...grab, [sc]); }));
+  phProp('alarm_clock_01', 1.65, .52, 4.67, -Math.PI / 2 - .5, .75, true, ['clock', '鬧鐘']);       // nightstand B, turned toward the bed, ~10 cm tall
+  phProp('standing_picture_frame_01', 1.9, .52, 2.41, Math.PI - .35, .75, true, ['frame', '相框']);  // nightstand A, behind the mug, facing the room
+  phProp('potted_plant_04', .29, .52, .2, .6, 1, true, ['plant', '盆栽']);                      // sideboard, left end (the hanging frame doubled the two prints over the bed)
+  phProp('wicker_basket_02', -1.3, 2.0, 5.32, .15, 1, false, ['wbasket', '籐籃']); // no shadow casting up there: 29k tris out of every shadow pass (A/B +0.2-0.4 ms in blinds mode)                    // on the wardrobe
+  phProp('ceramic_vase_02', -.97, 2.0, 5.3, 0, .8, false, ['vase', '花瓶']);                       // on the wardrobe, 25 cm
 
   // ---- wardrobe on the front wall: two walnut doors (the right one opens), clothes on a rail inside
   a0 = G.uR2AoN.value;
@@ -1116,8 +1139,10 @@ function buildBedroom(){
   const wdF = rbox([-1.315, .097, 5.052], [-.795, .286, 5.074], wdM, .003, wdg);
   at(mesh(new THREE.CylinderGeometry(.005, .005, .14, 8), brass, wdg), -1.055, .2, 5.04).rotation.z = Math.PI / 2;
   box([-1.31, .1, 5.074], [-.8, .11, 5.5], wdI, wdg); box([-1.31, .11, 5.074], [-1.3, .26, 5.5], wdI, wdg); box([-.81, .11, 5.074], [-.8, .26, 5.5], wdI, wdg); box([-1.31, .11, 5.49], [-.8, .26, 5.5], wdI, wdg);
-  rbox([-1.29, .11, 5.09], [-1.06, .145, 5.29], fab([.58, .57, .54], 6), .01, wdg); rbox([-1.285, .145, 5.1], [-1.065, .175, 5.285], fab([.13, .15, .2], 6), .01, wdg);
-  rbox([-1.29, .11, 5.31], [-1.06, .14, 5.48], fab([.24, .26, .19], 6), .01, wdg);
+  const tsA = rbox([-1.29, .11, 5.09], [-1.06, .145, 5.29], fab([.58, .57, .54], 6), .01, wdg), tsB = rbox([-1.285, .145, 5.1], [-1.065, .175, 5.285], fab([.13, .15, .2], 6), .01, wdg);
+  const tsC = rbox([-1.29, .11, 5.31], [-1.06, .14, 5.48], fab([.24, .26, .19], 6), .01, wdg);
+  wdg.userData.container = () => BED.ints.wdrawer.s > .5 && BED.ints.door.s > .5; // #85 behind the wardrobe door
+  for (const [n, m] of [['tshirtA', tsA], ['tshirtB', tsB], ['tshirtC', tsC]]) grabGroup(n, 'T 恤', [m], { parent: wdg });
   { const sk = [[], []], rr = mulberry32(181); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++){ const g = new THREE.SphereGeometry(.03, 12, 8); g.scale(1, .7, 1.5); place(g, -.99 + i * .07 + (rr() - .5) * .01, .13, 5.15 + j * .12, 0, (rr() - .5) * .5, 0); sk[(i + j) % 2].push(g); }
     mesh(mergeG(sk[0]), fab([.5, .47, .42], 6), wdg); mesh(mergeG(sk[1]), fab([.16, .17, .2], 6), wdg); }
   { const up = [], so = []; for (const [x, r] of [[-1.17, .06], [-1.05, -.1]]){ // leather lace-ups, toes to the room
@@ -1174,7 +1199,8 @@ function buildBedroom(){
   // round 3 (item 4): the throw over the room-side arm is cloth-simulated in Blender on this chair (tools/blender/chairthrow.py -> assets/blender/chair_throw.glb,
   // chair-local, 9 mm thick, inner edge tucked by the seat, 7072 tris); it replaces the hand-made sheet that floated up to 2-3 cm off the arm
   PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/chair_throw.json', g => {
-    for (const o of [...g.scene.children]) if (o.isMesh){ o.material = chT; o.castShadow = o.receiveShadow = true; ch.add(o); }
+    const cto = []; for (const o of [...g.scene.children]) if (o.isMesh){ o.material = chT; o.castShadow = o.receiveShadow = true; ch.add(o); cto.push(o); }
+    grabGroup('chairthrow', '毯子', cto, { pack: { w: .3, d: .24, h: .06, mat: chT } });
     res(); }, undefined, () => rej(new Error('model failed: chair_throw.glb')))));
   { // a book left open, face down, on the other arm
     const abT = new THREE.Group(); at(abT, -.03, .5445, -.287); abT.rotation.z = .11; ch.add(abT); // round 3 clip fix: on the arm's top (y .5445 here), tilted to its 11% rise toward the front
@@ -1211,11 +1237,12 @@ function buildBedroom(){
     const cer = r2Mat({ color: lin([.66, .63, .58]), side: THREE.DoubleSide }), Y = TT + .001;
     const sau = lathe([[.001, 0], [.045, 0], [.068, .012], [.072, .016], [.066, .014], [.045, .005], [.001, .005]], cer, 32); B.add(sau); sau.position.set(TX + .06, Y, TZ + .05);
     const cup = lathe([[.001, .005], [.028, .005], [.036, .02], [.045, .052], [.047, .06], [.044, .06], [.042, .053], [.033, .02], [.001, .013]], cer, 32); B.add(cup); cup.position.set(TX + .06, Y, TZ + .05);
-    at(mesh(new THREE.CircleGeometry(.041, 24), plain([.17, .08, .03]), B), TX + .06, Y + .048, TZ + .05).rotation.x = -Math.PI / 2;
-    at(mesh(new THREE.TorusGeometry(.014, .004, 8, 14, Math.PI * 1.3), cer, B), TX + .06, Y + .04, TZ + .05 + .049).rotation.set(0, Math.PI / 2, -Math.PI / 2 - .5);
+    const tea = at(mesh(new THREE.CircleGeometry(.041, 24), plain([.17, .08, .03]), B), TX + .06, Y + .048, TZ + .05); tea.rotation.x = -Math.PI / 2;
+    const cupH = at(mesh(new THREE.TorusGeometry(.014, .004, 8, 14, Math.PI * 1.3), cer, B), TX + .06, Y + .04, TZ + .05 + .049); cupH.rotation.set(0, Math.PI / 2, -Math.PI / 2 - .5);
     const pl = lathe([[.001, 0], [.05, 0], [.062, .008], [.065, .011], [.06, .01], [.048, .004], [.001, .004]], cer, 32); B.add(pl); pl.position.set(TX - .07, Y, TZ - .06);
     const bis = [[0, 0], [.022, .018]].map(([dx, dz], k) => place(new THREE.CylinderGeometry(.024, .024, .007, 20), TX - .07 + dx - .01, Y + .009 + k * .006, TZ - .06 + dz - .008, k * .2, 0, k * .15));
-    mesh(mergeG(bis), plain([.42, .27, .12]), B);
+    const bisM = mesh(mergeG(bis), plain([.42, .27, .12]), B);
+    grabGroup('saucer', '茶碟', [sau]); grabGroup('teacup', '茶杯', [cup, tea, cupH]); grabGroup('plate', '盤子', [pl, bisM]);
     BED.solid.push([TX - .2, TZ - .25, TX + .2, TZ + .25]);
   }
 
@@ -1282,7 +1309,7 @@ function buildBedroom(){
   { const tbM = fab([.45, .40, .32], 12); tbM.vertexColors = true;
     PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/tote.json', g => {
       g.scene.traverse(o => { if (o.isMesh){ o.material = tbM; o.castShadow = o.receiveShadow = true; o.name = 'tote_body'; } });
-      for (const o of [...g.scene.children]) tg.add(o); res(); }, undefined, () => rej(new Error('model failed: tote.glb'))))); }
+      for (const o of [...g.scene.children]) tg.add(o); grabGroup('tote', '托特包', [tg], { pack: { w: .36, d: .28, h: .035, mat: toteM } }); res(); }, undefined, () => rej(new Error('model failed: tote.glb'))))); }
   const ribbon = (pts, w, nz) => { // a flat strap along pts, its width across the curve in the plane whose normal is nz
     const c = new THREE.CatmullRomCurve3(pts), n = 40, pos = [], idx = [];
     for (let i = 0; i <= n; i++){ const p = c.getPointAt(i / n), t = c.getTangentAt(i / n), b = new THREE.Vector3().crossVectors(t, nz).normalize().multiplyScalar(w / 2);
@@ -1293,6 +1320,7 @@ function buildBedroom(){
     mesh(ribbon(sp, .025, V3(0, 0, 1)), toteM, tg);
   }
   hook(-50); hook(70);
+  grabGroup('coat', '大衣', [cb], { pack: { w: .42, d: .3, h: .09, mat: coatM } }); // #83: off the hook it is carried folded; set down by the stand it goes back on the hook
   BED.solid.push([1.5, 5.06, 1.98, 5.54]);
   // slippers (audit 2026-12-07: two grey bricks). Mules: a foot-shaped sole (rubber edge, fabric footbed), an upper arched over the front
   // 60% with a rolled throat edge, so the opening reads from the bed. Local x heel (-) to toe (+), 27 x 10 cm, built from y = 0 up.
@@ -1313,7 +1341,7 @@ function buildBedroom(){
     const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, j) => { const f = Math.PI * j / 12, w = hw(T0) * 1.04 + .002;
       return V3(X(T0) + .004 * Math.sin(f), .016 + H(T0) * Math.sin(f) ** .8, w * Math.cos(f)); })), 40, .0055, 8, false);
     for (const [x, z, ry, rz] of [[.5, 4.42, .3, 0], [.62, 4.57, -.55, .0]]){ const g = new THREE.Group(); at(g, x, .0095, z); g.rotation.y = ry; g.rotation.z = rz; B.add(g); // on the rug's top (.009)
-      mesh(sole, soM, g); mesh(bed, slM, g); mesh(up, slM, g); mesh(rim, slM, g); } }
+      mesh(sole, soM, g); mesh(bed, slM, g); mesh(up, slM, g); mesh(rim, slM, g); grabGroup(x < .55 ? 'slipperL' : 'slipperR', '拖鞋', [g]); } }
 
   // ---- curtains: linen panels on a brass rod, stacked off the opening (z <= .96 so the beam's near edge, which drifts to -z as it
   // crosses the room, never touches the left stack); closing them narrows the beam to a slit and the panels glow where the sun is behind them
@@ -1356,9 +1384,9 @@ function buildBedroom(){
       const P = [[l0, -.012], [l0, .012], [l1, -.012], [l1, .012]].map(([lx, lz]) => [hx + lx * c + lz * sn, hz - lx * sn + lz * c]);
       aoSet(i, [Math.min(...P.map(p => p[0])), .095, Math.min(...P.map(p => p[1]))], [Math.max(...P.map(p => p[0])), wy1 - .035, Math.max(...P.map(p => p[1]))]); }); });
   const wdPO = prox([-1.32, .1, 4.73], [-.79, .31, 5.075]); // pulled out: the whole drawer, contents and all, pushes it back
-  addInt('wdrawer', [-1.055, .2, 5.04], [wdP, wdPO, wdF], ['拉開衣櫃抽屜', '推回衣櫃抽屜'], e => { wdg.position.z = -.3 * e; wdP.position.z = 5.0525 - .3 * e; wdPO.position.y = e > .5 ? .205 : -9;
+  addInt('wdrawer', [-1.055, .2, 5.04], [wdP, wdPO, wdF], ['拉開衣櫃抽屜', '推回衣櫃抽屜'], e => { wdg.position.z = -.3 * e; wdP.position.z = 5.0525 - .3 * e; BED.ints.wdrawer.anchor.z = 5.04 - .3 * e; /* #85 the label follows the front out */ wdPO.position.y = e > .5 ? .205 : -9;
     if (e < .02) aoSet(aoWd, PARK, PARK); else aoSet(aoWd, [-1.315, .097, 5.052 - .3 * e], [-.795, .286, 5.07]); });
-  addInt('drawer', [NA.x0 - .02, .39, (NA.z0 + NA.z1) / 2], [nsP, NA.front], ['拉開抽屜', '推回抽屜'], e => { NA.dg.position.x = -.22 * e; if (e < .02) aoSet(NA.ao, PARK, PARK); else aoSet(NA.ao, [NA.x0 - .008 - .22 * e, .32, NA.z0 + .035], [NA.x0 - .01, .465, NA.z1 - .035]); });
+  addInt('drawer', [NA.x0 - .02, .39, (NA.z0 + NA.z1) / 2], [nsP, NA.front], ['拉開抽屜', '推回抽屜'], e => { NA.dg.position.x = -.22 * e; BED.ints.drawer.anchor.x = NA.x0 - .02 - .22 * e; /* #85: the label and the tap point follow the front out (a tap on the open drawer's inside picks up what is in it) */ if (e < .02) aoSet(NA.ao, PARK, PARK); else aoSet(NA.ao, [NA.x0 - .008 - .22 * e, .32, NA.z0 + .035], [NA.x0 - .01, .465, NA.z1 - .035]); });
 
   // ---- round 3 walls/ceiling/floor: two small prints over the bed, a light switch and a ceiling pendant, a laundry basket, a backpack, a snake plant
   { // prints in the black-cat print's manner: cream paper, one muted orange disc, a ground band, black silhouettes
@@ -1565,7 +1593,8 @@ function buildBedroom(){
     const lyM = { laundry_towel: fab([.21, .25, .29], 5), laundry_shirt: fab([.50, .49, .46], 6) };
     const pd = at(mesh(new THREE.CircleGeometry(.165, 32), plain([.09, .085, .08]), B), BX, .29, BZ); pd.rotation.x = -Math.PI / 2;
     PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/laundry.json', g => {
-      for (const o of [...g.scene.children]) if (o.isMesh){ o.material = lyM[o.name] || lyM.laundry_shirt; o.castShadow = o.receiveShadow = true; B.add(o); }
+      for (const o of [...g.scene.children]) if (o.isMesh){ o.material = lyM[o.name] || lyM.laundry_shirt; o.castShadow = o.receiveShadow = true; B.add(o);
+        grabGroup(o.name === 'laundry_towel' ? 'towel' : 'shirt', o.name === 'laundry_towel' ? '毛巾' : '襯衫', [o], { pack: { w: .26, d: .2, h: .05, mat: o.material } }); } // #85
       res(); }, undefined, () => rej(new Error('model failed: laundry.glb')))));
     skip(b0, [bM]); BED.solid.push([BX - .2, BZ - .2, BX + .2, BZ + .2]);
   }
@@ -1608,7 +1637,7 @@ function buildBedroom(){
       C.push(tube([[s * .045, .405, bz(.405) - .01], [s * .06, .34, bz(.34)], [s * .072, .22, bz(.22)], [s * .08, .11, bz(.11)], [s * .09, .06, bz(.06)]], .022, .32, .085));
       Z.push(tube([[s * .09, .065, bz(.06) - .002], [s * .11, .04, bz(.04) - .006], [s * .125, .02, bz(.02) - .012]], .0035, .45, .07)); }
     mesh(mergeG(C), cM, pk); mesh(mergeG(L), lM, pk); mesh(mergeG(Z), zM, pk); mesh(mergeG(M), mM, pk); const pM = fab([.2, .22, .26], 6); mesh(mergeG(M2), pM, pk);
-    skip(b0, [cM, lM, zM, mM, pM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
+    skip(b0, [cM, lM, zM, mM, pM]); const pkS = [.94, 5.3, 1.3, 5.6]; BED.solid.push(pkS); grabGroup('backpack', '背包', [pk], { ao: [b0], solid: pkS });
   }
   { // snake plant in a terracotta pot by the reading corner
     const PX = -1.42, PZ = 4.74, tM = plain([.46, .25, .15]), b0 = G.uR2AoN.value;
@@ -1638,15 +1667,16 @@ function buildBedroom(){
     const rr = mulberry32(404), lv = [];
     for (let i = 0; i < 12; i++){ const a = i * 2.4 + rr(), t = i / 12, g = new THREE.SphereGeometry(.014 - .006 * t, 8, 6); g.scale(1, .45, 2.1 - .8 * t); g.translate(0, 0, .02 - .008 * t);
       place(g, SX, SY + .062 + .012 * t, 1.155, -.55 + .5 * t, a, 0); lv.push(g); }
-    mesh(mergeG(lv), plain([.33, .40, .30]), B);
+    const lvM = mesh(mergeG(lv), plain([.33, .40, .30]), B);
     const vs = lathe([[.001, 0], [.024, 0], [.031, .03], [.03, .07], [.016, .11], [.012, .125], [.015, .13], [.011, .13], [.001, .12]], gl, 28); B.add(vs); vs.position.set(SX, SY, 3.05);
     const st = new THREE.CatmullRomCurve3([V3(SX, SY + .1, 3.05), V3(SX + .004, SY + .2, 3.04), V3(SX + .012, SY + .29, 3.02), V3(SX + .02, SY + .33, 3.0)]);
-    mesh(new THREE.TubeGeometry(st, 12, .0016, 5), plain([.32, .25, .16]), B);
+    const stM = mesh(new THREE.TubeGeometry(st, 12, .0016, 5), plain([.32, .25, .16]), B);
     const jar = lathe([[.001, 0], [.027, 0], [.028, .055], [.025, .055], [.024, .004], [.001, .004]], cg, 24); B.add(jar); jar.position.set(SX + .01, SY, 2.32);
-    at(mesh(new THREE.CylinderGeometry(.023, .023, .035, 20), plain([.78, .74, .64]), B), SX + .01, SY + .022, 2.32);
-    at(mesh(new THREE.CylinderGeometry(.0012, .0012, .01, 4), dark, B), SX + .01, SY + .044, 2.32);
+    const cdl = at(mesh(new THREE.CylinderGeometry(.023, .023, .035, 20), plain([.78, .74, .64]), B), SX + .01, SY + .022, 2.32);
+    const wick = at(mesh(new THREE.CylinderGeometry(.0012, .0012, .01, 4), dark, B), SX + .01, SY + .044, 2.32);
     addAo([SX - .035, SY + .002, 1.122], [SX + .035, SY + .06, 1.188], .033); addAo([SX - .03, SY + .002, 3.02], [SX + .03, SY + .1, 3.08], .03);
     skip(b0, [tc, gl, cg]);
+    grabGroup('succulent', '多肉', [pot, lvM], { ao: [b0] }); grabGroup('budvase', '小花瓶', [vs, stM], { ao: [b0 + 1] }); grabGroup('candle', '蠟燭', [jar, cdl, wick]);
   }
   { // curtain tie-backs (round 3 clip fix 1): a cloth cord from a brass hook on the wall, round the OUTSIDE of each gathered stack (the old band was
     // clamped to x <= -1.835, through the pleats that reach -1.808). The loop is an ellipse 4.2 x 11.8 cm (half-axes) round the bundle (2.5 x 8 cm at
@@ -1736,20 +1766,243 @@ function pickInt(cx, cy){
   const h = _ray.intersectObjects(BED.prox, false)[0]; return h ? h.object.userData.int : null;
 }
 function toggleInt(it){ it.to = it.to > .5 ? 0 : 1; dirty = true; }
-// proximity hint: the interactive object nearest the view centre, within 2.4 m and ~26 degrees, gets a small label under it
+// proximity hint: the interactive object (or a thing you can pick up) nearest the view centre, within 2.4 m and ~26 degrees, gets a small label
+// under it; while something is in hand the label sits at the bottom centre and says how to set it down
 let hintKey = '';
 function updHint(){
-  const el = document.getElementById('hint'); let best = null, ba = .45;
-  if (WALK.on && WALK.ui && BED.built && BED.g.visible){
+  const el = document.getElementById('hint'); let best = null, ba = .45, txt = '';
+  const on = WALK.on && WALK.ui && BED.built && BED.g.visible, touch = stage.classList.contains('touch'), tap = touch ? '輕點' : '點一下';
+  const sr = stage.getBoundingClientRect(); let x = sr.width / 2, y = sr.height - 64;
+  if (on && GRAB.msg && performance.now() < GRAB.msgT) txt = GRAB.msg;
+  else if (on && GRAB.held) txt = GRAB.inspect ? `拖曳轉動　${tap}它收回` : `${tap}桌面或地板放下　${tap}它轉著看` + (touch ? '' : '　Q 丟出去');
+  else if (on){
     wcam.getWorldDirection(_hv1);
-    for (const it of Object.values(BED.ints)){ _hv2.copy(it.anchor).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) continue; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = it; } }
+    const cand = (p, label) => { _hv2.copy(p).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) return; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = p; txt = label; } };
+    for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0]);
+    for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label);
+    if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; _hv2.copy(best).project(wcam); const r = canvas.getBoundingClientRect();
+      x = (_hv2.x + 1) / 2 * r.width + r.left - sr.left; y = (1 - _hv2.y) / 2 * r.height + r.top - sr.top + 16; }
   }
-  if (!best){ if (hintKey){ el.classList.remove('on'); hintKey = ''; } return; }
-  _hv2.copy(best.anchor).project(wcam);
-  const r = canvas.getBoundingClientRect(), sr = stage.getBoundingClientRect(), x = (_hv2.x + 1) / 2 * r.width + r.left - sr.left, y = (1 - _hv2.y) / 2 * r.height + r.top - sr.top + 16;
-  const txt = (stage.classList.contains('touch') ? '輕點　' : '點一下　') + best.labels[best.to > .5 ? 1 : 0], k = txt + (x | 0) + ',' + (y | 0);
+  if (!txt){ if (hintKey){ el.classList.remove('on'); hintKey = ''; } return; }
+  const k = txt + (x | 0) + ',' + (y | 0);
   if (k === hintKey) return; hintKey = k;
   el.textContent = txt; el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.add('on');
+}
+
+// ---------------------------------------------------------------- grab (#79)
+// Small things on the furniture can be picked up (tap / click / E at the centre dot), carried low on the right, turned over (tap the thing
+// in hand, then drag), set down where the tap or the centre ray lands (only on faces that point up: a wall or a cabinet side drops it onto
+// the surface below), or thrown (Q / the button). No physics engine: a downward ray finds the surface, a footprint check slides it in from
+// an edge, then a short gravity fall with one small bounce settles it upright. Things resting on a picked-up thing drop to what is below.
+const GRAB = { items: {}, list: [], held: null, inspect: false, rot: new THREE.Quaternion(), msg: '', msgT: 0, onInit: false };
+const _gray = new THREE.Raycaster(), _gq = new THREE.Quaternion(), _gq2 = new THREE.Quaternion(), _gq3 = new THREE.Quaternion(), _gE = new THREE.Euler(0, 0, 0, 'YXZ');
+const _gv = new THREE.Vector3(), _gv2 = new THREE.Vector3(), _gn = new THREE.Vector3(), _gUp = new THREE.Vector3(0, 1, 0), _gDn = new THREE.Vector3(0, -1, 0), _gTP = new THREE.Vector3(), _gTQ = new THREE.Quaternion();
+const G_REACH = 2.6, G_ROOM = [-2.08, .02, 1.98, 5.58]; // x down to -2.08: the window sill is in the wall's recess
+function grabReg(name, label, g, opt = {}){ // opt.ao: its object-occlusion boxes (moved with it), opt.solid: its walker box (dropped once it is picked up)
+  g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3());
+  const it = { name, label, g, h: sz.y, r: Math.hypot(sz.x, sz.z) / 2, hx: sz.x / 2, hz: sz.z / 2, meshes: [], anim: null, held: false, hy: 0, relP: new THREE.Vector3(), relQ: new THREE.Quaternion(),
+    rest: { p: g.position.clone(), q: g.quaternion.clone(), parent: g.parent }, on: null, solid: opt.solid || null,
+    ao: (opt.ao || []).map(i => ({ i, a: G.uR2AoA.value[i].clone().sub(g.position), b: G.uR2AoB.value[i].clone().sub(g.position) })) };
+  g.traverse(o => { if (o.isMesh){ o.userData.grab = it; it.meshes.push(o); o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox(); } }); // #83: drapeOn moves vertices without updating the bounds, and rays cull by them
+  if (opt.pack){ // #83 cloth: a folded bundle (a squashed pillow shape with a few fold ridges on top), hidden until it is picked up
+    const { w, d, h, mat } = opt.pack, pg = pillowGeo(w, h, d), P = pg.attributes.position;
+    const UV = pg.attributes.uv; // flat-projected UVs (the sphere's gathered into a star at the top), a fold across the middle and soft ridges
+    for (let i = 0; i < P.count; i++){ const x = P.getX(i), y = P.getY(i), z = P.getZ(i); UV.setXY(i, x / .25 + (y < 0 ? .5 : 0), z / .25);
+      if (y > 0) P.setY(i, y + .007 * Math.sin(x / w * 19 + 1) * Math.cos(z / d * 3) + .004 * Math.sin(z / d * 11) - .012 * Math.exp(-((x / w) ** 2) / .004)); }
+    pg.translate(0, h / 2, 0); pg.computeVertexNormals(); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count * 3).fill(.85), 3)); // a vertex-coloured material (the tote's) reads .85, not black
+    const pm = new THREE.Mesh(pg, mat); pm.castShadow = false; pm.receiveShadow = true; pm.visible = false; pm.userData.grab = it; g.add(pm);
+    it.pack = { m: pm, orig: g.children.filter(o => o !== pm), meshes0: it.meshes, dims: { h: it.h, r: it.r, hx: it.hx, hz: it.hz }, pdims: { h, r: Math.hypot(w, d) / 2, hx: w / 2, hz: d / 2 },
+      home: { p: g.position.clone(), q: g.quaternion.clone() } };
+    it.packed = false; }
+  GRAB.items[name] = it; GRAB.list.push(it); return it;
+}
+const grabCenter = (it, v) => it.g.localToWorld(v.set(0, it.h / 2, 0)); // #85: world, also for things inside a drawer
+const grabShut = it => { const c = it.g.parent && it.g.parent.userData.container; return !!c && !c(); }; // inside a closed drawer
+function grabOut(it){ if (it.g.parent !== BED.g){ BED.g.attach(it.g); it.g.updateMatrixWorld(true); } } // back to the room's frame before it moves
+function grabNest(it){ // set down on a drawer's floor (or on something in it): it becomes the drawer's child, so it slides with it
+  for (let o = it.sup; o; o = o.parent) if (o.userData.container){ o.updateWorldMatrix(true, false); o.attach(it.g); grabAo(it, false); break; }
+  it.rest.p.copy(it.g.position); it.rest.q.copy(it.g.quaternion); it.rest.parent = it.g.parent;
+}
+const grabYaw = q => _gE.setFromQuaternion(q, 'YXZ').y;
+const camQ = q => q.setFromEuler(_gE.set(WALK.pitch, WALK.yaw, 0, 'YXZ'));
+function grabVis(){ // what the rays may land on: every opaque mesh drawn in walk mode, plus the things at rest (not the one in hand or moving)
+  const L = []; scene.traverseVisible(o => { if (o.isMesh && !o.userData.grab && !o.material.transparent) L.push(o); });
+  for (const it of GRAB.list) if (!it.held && !it.anim) L.push(...it.meshes);
+  return L;
+}
+function hitN(h, n){ // world normal of a ray hit, turned to face the ray (double-sided meshes)
+  if (!h.face) return n.set(0, 1, 0);
+  n.copy(h.face.normal).transformDirection(h.object.matrixWorld); if (n.dot(_gray.ray.direction) > 0) n.negate(); return n;
+}
+function restAt(x, z, y0, vis){ // height of the first upward face below (x, y0, z); restAt.obj is what it hit
+  _gray.set(_gv.set(x, y0, z), _gDn); _gray.near = 0; _gray.far = y0 + .5; restAt.obj = null;
+  for (const h of _gray.intersectObjects(vis, false)) if (hitN(h, _gn).y > .5){ restAt.obj = h.object; return h.point.y; }
+  return null;
+}
+function grabAo(it, on){ // its occlusion boxes follow it (parked while it is in hand or moving)
+  for (const { i, a, b } of it.ao){ if (on){ G.uR2AoA.value[i].copy(a).add(it.g.position); G.uR2AoB.value[i].copy(b).add(it.g.position); } else { G.uR2AoA.value[i].set(0, -9, 0); G.uR2AoB.value[i].set(0, -9, 0); } }
+}
+function grabSupport(it, vis){ // what it rests on (a thing you can pick up, or null): found by the same downward ray, so a cup in a saucer counts
+  const own = new Set(it.meshes), w = it.g.getWorldPosition(_gTP); restAt(w.x, w.z, w.y + .01, vis.filter(o => !own.has(o)));
+  it.sup = restAt.obj; it.on = restAt.obj && restAt.obj.userData.grab || null;
+}
+function grabClear(it, t, vis){ // keep its footprint off walls and cabinet sides: 8 level rays at two heights push it back out
+  const d = _gv2, yaw = grabYaw(it.g.quaternion), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  for (let k = 0; k < 3; k++){
+    const m = [0, 0, 0, 0]; // the deepest overlap along +x, -x, +z, -z (summing rays pushed a wall-side thing 80 cm away)
+    for (const hy of [Math.max(.015, it.h * .3), Math.max(.02, it.h * .7)]) for (let a = 0; a < 8; a++){
+      d.set(Math.cos(a * Math.PI / 4), 0, Math.sin(a * Math.PI / 4)); // its half-size that way, from its outline as built, turned by its yaw
+      const rf = Math.abs(d.x * cy - d.z * sy) * it.hx + Math.abs(d.x * sy + d.z * cy) * it.hz;
+      _gray.set(_gv.set(t.x, t.y + hy, t.z), d); _gray.near = 0; _gray.far = rf;
+      const h = _gray.intersectObjects(vis, false).find(h => Math.abs(hitN(h, _gn).y) < .7);
+      if (h){ const o = rf - h.distance; if (d.x > .1) m[0] = Math.max(m[0], o * d.x); if (d.x < -.1) m[1] = Math.max(m[1], -o * d.x); if (d.z > .1) m[2] = Math.max(m[2], o * d.z); if (d.z < -.1) m[3] = Math.max(m[3], -o * d.z); } }
+    const px = m[1] - m[0], pz = m[3] - m[2];
+    if (!px && !pz) break;
+    t.x += px; t.z += pz; const ny = restAt(t.x, t.z, t.y + .05, vis); if (ny !== null && Math.abs(ny - t.y) < .03) t.y = ny;
+  }
+  // the walls win over furniture: in a crowded corner the pushes can cancel, but it never ends up in a wall (x -2 / 2, z 0 / 5.6)
+  const ex = Math.abs(cy) * it.hx + Math.abs(sy) * it.hz, ez = Math.abs(sy) * it.hx + Math.abs(cy) * it.hz;
+  const nx = clamp(t.x, -2 + ex + .002, 2 - ex - .002), nz = clamp(t.z, ez + .002, 5.6 - ez - .002);
+  if (nx !== t.x || nz !== t.z){ t.x = nx; t.z = nz; const ny = restAt(t.x, t.z, t.y + .05, vis); if (ny !== null && Math.abs(ny - t.y) < .03) t.y = ny; }
+  return t;
+}
+function settleAt(it, x, z, y0, vis){ // slide in from an edge or away from something taller, then sit on the highest small bump under the footprint
+  let y = restAt(x, z, y0, vis); if (y === null) return null;
+  const rr = Math.max(.012, it.r * .6);
+  for (let k = 0; k < 4; k++){
+    let sx = 0, sz = 0, bad = 0, top = y;
+    for (let a = 0; a < 6; a++){
+      const dx = Math.cos(a * Math.PI / 3) * rr, dz = Math.sin(a * Math.PI / 3) * rr, yy = restAt(x + dx, z + dz, y + .12, vis);
+      if (yy === null || yy < y - .02 || yy > y + .015){ sx -= dx; sz -= dz; bad++; } // #81: no longer lifted onto the highest small bump: in a saucer or a dish that raised it off the floor of the hollow
+    }
+    if (!bad) return grabClear(it, { x, z, y: top }, vis);
+    x += sx / bad * .8; z += sz / bad * .8; const ny = restAt(x, z, y + .12, vis); if (ny === null) break; y = ny;
+  }
+  return grabClear(it, { x, z, y }, vis);
+}
+const inRoom = t => t.x > G_ROOM[0] && t.x < G_ROOM[2] && t.z > G_ROOM[1] && t.z < G_ROOM[3] && t.y < 2.4;
+function grabRay(cx, cy){
+  const r = canvas.getBoundingClientRect(); _ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1));
+  wcam.position.copy(WALK.p); wcam.rotation.set(WALK.pitch, WALK.yaw, 0); wcam.updateMatrixWorld();
+  _gray.setFromCamera(_ndc, wcam); _gray.near = 0; _gray.far = G_REACH;
+}
+function pickGrab(cx, cy, occl){ // the nearest thing at rest under the pointer, if nothing solid is in front of it
+  if (!BED.built || !BED.g.visible || !WALK.on) return null;
+  grabRay(cx, cy); const ms = []; for (const it of GRAB.list) if (!it.held && !it.anim && !grabShut(it)) ms.push(...it.meshes);
+  const h = _gray.intersectObjects(ms, false)[0]; if (!h) return null;
+  if (occl){ _gray.far = h.distance - .005; const v = grabVis().filter(o => !o.userData.grab); if (_gray.intersectObjects(v, false).length) return null; }
+  return h.object.userData.grab;
+}
+function grabPack(it, on){ const P = it.pack; if (!P || it.packed === on) return; it.packed = on;
+  for (const o of P.orig) o.visible = !on; P.m.visible = on; it.meshes = on ? [P.m] : P.meshes0; Object.assign(it, on ? P.pdims : P.dims); }
+function grabHome(it){ // cloth set down within 30 cm of where it was (and on what it was on, still in place) goes back to its draped or hanging self
+  const P = it.pack; if (!P || !it.packed) return;
+  const p = it.g.position, H = P.home.p, on = it.homeOn; if (Math.hypot(p.x - H.x, p.z - H.z) > .3) return; // 30 cm: by the stand the footprint check pushes it off the legs
+  if (on && (on.packed || on.held || on.anim || on.g.position.distanceTo(on.pack ? on.pack.home.p : on.rest.p) > .01)) return;
+  p.copy(H); it.g.quaternion.copy(P.home.q); grabPack(it, false); it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion);
+}
+function grabDeps(it, out = []){ // things resting on it, and on those
+  for (const o of GRAB.list) if (o.on === it && !o.held && !o.anim && !out.includes(o)){ out.push(o); grabDeps(o, out); }
+  return out;
+}
+function grabPick(it){
+  if (!it || GRAB.held || it.held || it.anim) return false;
+  if (!GRAB.onInit){ GRAB.onInit = true; const vis = grabVis(); for (const o of GRAB.list){ grabSupport(o, vis); if (o.homeOn === undefined) o.homeOn = o.on; } }
+  grabOut(it); const deps = grabDeps(it); for (const d of deps) grabOut(d); grabAo(it, false); it.on = null;
+  if (it.solid){ const k = BED.solid.indexOf(it.solid); if (k >= 0) BED.solid.splice(k, 1); }
+  grabPack(it, true); it.held = true; GRAB.held = it; GRAB.inspect = false; GRAB.rot.identity();
+  it.hy = grabYaw(it.g.quaternion) - WALK.yaw;
+  camQ(_gq).invert(); it.relP.copy(it.g.position).sub(WALK.p).applyQuaternion(_gq); it.relQ.copy(_gq).multiply(it.g.quaternion);
+  for (const d of deps){ d.anim = { k: 'fall', v: 0, y1: d.g.position.y }; grabAo(d, false); }
+  if (deps.length){ const vis = grabVis(); for (const d of deps){ const y = restAt(d.g.position.x, d.g.position.z, d.g.position.y + .01, vis); if (y !== null) d.anim.y1 = y; } }
+  stage.classList.add('holding'); dirty = true; return true;
+}
+function grabTarget(it, P, Q){ // where the thing in hand wants to be, in camera space
+  camQ(_gq2); _gq3.copy(_gq2).invert();
+  if (GRAB.inspect){ Q.setFromAxisAngle(_gUp, WALK.yaw).multiply(GRAB.rot).multiply(_gq.setFromAxisAngle(_gUp, it.hy)); Q.premultiply(_gq3); P.set(0, -.03, -clamp(Math.max(it.r, it.h * .6) * 2.6, .2, .75)); } // #81: tall things (the vase) by their height, small ones (a ring) closer
+  else { Q.copy(_gq3).multiply(_gq.setFromAxisAngle(_gUp, WALK.yaw + it.hy)); P.set(.14, -.17, -.42 - it.r); }
+  _gv.copy(P).applyQuaternion(_gq2); let s = 1; // the hand point in world offset from the eye: pull it in along the view so the thing stays inside the walls
+  for (const [c, lo, hi] of [['x', -1.93, 1.99], ['z', .01, 5.59]]){ const w = WALK.p[c] + _gv[c]; if (w + it.r > hi && _gv[c] > 0) s = Math.min(s, (hi - it.r - WALK.p[c]) / _gv[c]); if (w - it.r < lo && _gv[c] < 0) s = Math.min(s, (lo + it.r - WALK.p[c]) / _gv[c]); }
+  P.multiplyScalar(Math.max(.35, s));
+  return P.sub(_gv.set(0, it.h / 2, 0).applyQuaternion(Q));
+}
+function startSet(it, t, dur){ // from where it is now to just above the spot, upright, then the drop
+  const yaw = grabYaw(it.g.quaternion);
+  it.anim = { k: 'move', t: 0, d: dur, p0: it.g.position.clone(), q0: it.g.quaternion.clone(), p1: new THREE.Vector3(t.x, t.y + .045, t.z),
+    q1: new THREE.Quaternion().setFromAxisAngle(_gUp, yaw), y1: t.y, arc: dur > .2 ? .03 : 0 };
+}
+function grabRelease(){ const it = GRAB.held; if (!it) return null; it.held = false; GRAB.held = null; GRAB.inspect = false; GRAB.rot.identity(); stage.classList.remove('holding'); dirty = true; return it; }
+function grabPlaceAt(it, x, z, y0){ // set the thing in hand down on the surface under (x, y0, z)
+  if (!it || !it.held) return null;
+  const t = settleAt(it, x, z, y0, grabVis()); if (!t || !inRoom(t)) return null;
+  grabRelease(); startSet(it, t, .24); return t;
+}
+function grabPlaceRay(cx, cy){ // tap / centre ray: an upward face takes it; anything else drops it onto the surface below, 6 cm back
+  const it = GRAB.held; if (!it) return null;
+  grabRay(cx, cy); const h = _gray.intersectObjects(grabVis(), false)[0];
+  if (!h){ grabSay('太遠了，再靠近一點'); return null; }
+  let x = h.point.x, z = h.point.z, y0 = h.point.y + .03;
+  if (hitN(h, _gn).y <= .7){ const d = _gray.ray.direction, k = Math.max(.06, it.r + .02) / Math.max(.2, Math.hypot(d.x, d.z)); x -= d.x * k; z -= d.z * k; y0 = h.point.y; }
+  const t = grabPlaceAt(it, x, z, y0); if (!t) grabSay('這裡放不下'); return t;
+}
+function grabThrow(){
+  const it = grabRelease(); if (!it) return false;
+  camQ(_gq); const f = _gv.set(0, 0, -1).applyQuaternion(_gq);
+  it.anim = { k: 'fly', t: 0, v: f.clone().multiplyScalar(3.2).add(_gv2.set(0, 1.1, 0)), ax: new THREE.Vector3(Math.random() - .5, 1, Math.random() - .5).normalize(), w: 6 + 4 * Math.random(), vis: null };
+  it.anim.vis = grabVis(); // after the anim is set, so its own meshes are left out (its inside bottom faces up and caught it in mid-air)
+  return true;
+}
+function grabLand(it, x, z, y0, vis){ const t = settleAt(it, x, z, y0, vis) || { x, z, y: 0 }; t.x = clamp(t.x, G_ROOM[0] + it.r * .7, G_ROOM[2] - it.r * .7); t.z = clamp(t.z, G_ROOM[1] + it.r * .7, G_ROOM[3] - it.r * .7); startSet(it, t, .14); }
+function grabSay(s){ GRAB.msg = s; GRAB.msgT = performance.now() + 1400; }
+function grabTap(cx, cy){ // a tap that did not drag: true if it was used here
+  if (GRAB.held){
+    grabRay(cx, cy); if (_gray.intersectObjects(GRAB.held.meshes, false).length){ GRAB.inspect = !GRAB.inspect; GRAB.rot.identity(); dirty = true; return true; }
+    grabPlaceRay(cx, cy); return true;
+  }
+  const g = pickGrab(cx, cy, true); if (g) return grabPick(g);
+  return false;
+}
+function grabStep(dt){
+  let mv = false; const H = GRAB.held;
+  if (H){
+    grabTarget(H, _gTP, _gTQ); const k = 1 - Math.exp(-dt * 16);
+    H.relP.lerp(_gTP, k); H.relQ.slerp(_gTQ, k);
+    if (H.relP.distanceToSquared(_gTP) < 1e-8 && H.relQ.angleTo(_gTQ) < 1e-3){ H.relP.copy(_gTP); H.relQ.copy(_gTQ); } else mv = true;
+    camQ(_gq); H.g.position.copy(H.relP).applyQuaternion(_gq).add(WALK.p); H.g.quaternion.copy(_gq).multiply(H.relQ);
+  }
+  for (const it of GRAB.list){
+    const A = it.anim; if (!A) continue; mv = true; const p = it.g.position;
+    if (A.k === 'move'){
+      A.t = Math.min(A.d, A.t + dt); const u = A.t / A.d, e = ease(u);
+      p.lerpVectors(A.p0, A.p1, e); p.y += A.arc * Math.sin(Math.PI * u); it.g.quaternion.slerpQuaternions(A.q0, A.q1, e);
+      if (u >= 1) it.anim = { k: 'fall', v: 0, y1: A.y1 };
+    } else if (A.k === 'fall'){
+      A.v -= 9.8 * dt; p.y += A.v * dt;
+      if (p.y <= A.y1){ p.y = A.y1; if (A.v < -.3) A.v = -A.v * .28; else { it.anim = null; it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion); grabHome(it); grabAo(it, true); grabSupport(it, grabVis()); grabNest(it); } }
+    } else { // fly: ballistic, tumbling; a wall or a cabinet side bounces it back at a third of the speed, an upward face catches it
+      A.t += dt; _gv.copy(p); A.v.y -= 9.8 * dt; p.addScaledVector(A.v, dt);
+      it.g.quaternion.premultiply(_gq.setFromAxisAngle(A.ax, A.w * dt));
+      _gv2.copy(p).sub(_gv); const L = _gv2.length();
+      if (L > 1e-6){
+        _gray.set(_gv, _gv2.divideScalar(L)); _gray.near = 0; _gray.far = L + .03; const h = _gray.intersectObjects(A.vis, false)[0];
+        if (h){ if (hitN(h, _gn).y > .7){ grabLand(it, h.point.x, h.point.z, h.point.y + .03, A.vis); continue; }
+          p.copy(h.point).addScaledVector(_gn, .02); A.v.addScaledVector(_gn, -2 * A.v.dot(_gn)).multiplyScalar(.35); A.w *= .5; }
+      }
+      if (p.x < G_ROOM[0]){ p.x = G_ROOM[0]; A.v.x = Math.abs(A.v.x) * .35; } if (p.x > G_ROOM[2]){ p.x = G_ROOM[2]; A.v.x = -Math.abs(A.v.x) * .35; }
+      if (p.z < G_ROOM[1]){ p.z = G_ROOM[1]; A.v.z = Math.abs(A.v.z) * .35; } if (p.z > G_ROOM[3]){ p.z = G_ROOM[3]; A.v.z = -Math.abs(A.v.z) * .35; }
+      if (p.y > 2.5){ p.y = 2.5; A.v.y = -Math.abs(A.v.y) * .3; }
+      if (p.y < -.02 || A.t > 3) grabLand(it, p.x, p.z, Math.max(p.y, 0) + .3, A.vis);
+    }
+  }
+  return mv;
+}
+function grabReset(){ // leaving walk mode: the thing in hand goes back to where it last rested; anything moving finishes at once
+  const H = grabRelease(); if (H){ if (H.rest.parent && H.rest.parent !== H.g.parent) H.rest.parent.add(H.g); H.g.position.copy(H.rest.p); H.g.quaternion.copy(H.rest.q); grabHome(H); if (H.g.parent === BED.g) grabAo(H, true); }
+  for (const it of GRAB.list){ const A = it.anim; if (!A) continue; it.anim = null;
+    if (A.k === 'fly'){ it.g.position.copy(it.rest.p); it.g.quaternion.copy(it.rest.q); grabAo(it, true); continue; }
+    if (A.k === 'move'){ it.g.position.set(A.p1.x, A.y1, A.p1.z); it.g.quaternion.copy(A.q1); } else it.g.position.y = A.y1;
+    it.rest.p.copy(it.g.position); it.rest.q.copy(it.g.quaternion); grabAo(it, true); }
+  GRAB.onInit = false; // supports are found again on the next pick-up
 }
 
 
@@ -2713,7 +2966,7 @@ function dip(ms){ // cover the canvas, then fade the cover away: the furniture c
 function exitWalk(){
   if (!WALK.on) return;
   WALK.on = false; WALK.keys.clear(); WALK.tap.clear(); WALK.look = null; joyEnd();
-  stage.classList.remove('walk', 'touch'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
+  grabReset(); stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.setSize(W, H, false); if (dust.u) dust.u.uSize.value = DUST_SIZE; dirty = true; if (WALK.ui){ WALK.ui = false; dip(350); }
 }
@@ -2741,14 +2994,18 @@ canvas.addEventListener('pointerdown', e => {
   WALK.look = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, far: false }; canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
-  const L = WALK.look; if (!L || L.id !== e.pointerId){ if (WALK.on && WALK.ui && e.pointerType === 'mouse') canvas.classList.toggle('hot', !!pickInt(e.clientX, e.clientY)); return; }
+  const L = WALK.look; if (!L || L.id !== e.pointerId){ if (WALK.on && WALK.ui && e.pointerType === 'mouse') canvas.classList.toggle('hot', !!GRAB.held || !!pickInt(e.clientX, e.clientY) || !!pickGrab(e.clientX, e.clientY, false)); return; }
   if (Math.hypot(e.clientX - L.x0, e.clientY - L.y0) > 6) L.far = true;
   const k = e.pointerType === 'touch' ? .006 : .0045; // radians per CSS pixel: drag right looks right, drag up looks up
+  if (GRAB.held && GRAB.inspect){ // #79: turning the thing in hand instead of the head (drag right turns its front to the right, drag down tips it toward you)
+    GRAB.rot.premultiply(_gq.setFromAxisAngle(_gUp, (e.clientX - L.x) * k * 1.6)).premultiply(_gq.setFromAxisAngle(_gv.set(1, 0, 0), (e.clientY - L.y) * k * 1.6));
+    L.x = e.clientX; L.y = e.clientY; dirty = true; return; }
   WALK.yaw -= (e.clientX - L.x) * k; WALK.pitch = clamp(WALK.pitch - (e.clientY - L.y) * k, -1.45, 1.45);
   L.x = e.clientX; L.y = e.clientY; WALK.lookDirty = true;
 });
 const endLook = e => { if (WALK.look && WALK.look.id === e.pointerId) WALK.look = null; };
-canvas.addEventListener('pointerup', e => { const L = WALK.look; if (L && L.id === e.pointerId && !L.far){ const it = pickInt(e.clientX, e.clientY); if (it) toggleInt(it); } endLook(e); });
+canvas.addEventListener('pointerup', e => { const L = WALK.look; if (L && L.id === e.pointerId && !L.far && !grabTap(e.clientX, e.clientY)){ const it = pickInt(e.clientX, e.clientY); if (it) toggleInt(it); } endLook(e); });
+document.getElementById('toss').addEventListener('click', () => { grabThrow(); });
 canvas.addEventListener('pointercancel', endLook);
 function joyMove(e){
   const r = joyEl.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
@@ -2765,6 +3022,10 @@ const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown
 addEventListener('keydown', e => {
   if (!WALK.on || !WALK.ui) return;
   if (e.code === 'Escape' && !document.fullscreenElement){ exitWalk(); return; }
+  if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat){ // #79: E = a tap at the centre dot (pick up, set down, or switch), Q = throw
+    if (e.code === 'KeyQ'){ grabThrow(); return; }
+    const r = canvas.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (!grabTap(cx, cy)){ const it = pickInt(cx, cy); if (it) toggleInt(it); } return; }
   if (!WALK_KEYS.has(e.code)) return;
   WALK.keys.add(e.code); if (!e.repeat) WALK.tap.set(e.code, .12); if (e.code.startsWith('Arrow')) e.preventDefault();
 });
@@ -2798,6 +3059,7 @@ function loop(now){
   if (S.anim){ S.t += Math.min(dms, 100) / 1000; iv.push(dms); if (iv.length > 240) iv.shift(); }
   if (WALK.on && walkStep(Math.min(dms, 100) / 1000)) dirty = true;
   if (WALK.on && intStep(Math.min(dms, 100) / 1000)) dirty = true;
+  if (WALK.on && grabStep(Math.min(dms, 100) / 1000)) dirty = true;
   if (WALK.on) updHint();
   if (S.anim || dirty){
     update(S.t); postU.uSeed.value = S.anim ? S.frame : S.seed;
@@ -2849,6 +3111,22 @@ window.__r2 = {
   intState(){ return Object.fromEntries(Object.entries(BED.ints).map(([k, it]) => [k, { s: +it.s.toFixed(3), to: it.to }])); },
   // where an interactive object's anchor is on the page (client px), for real mouse / touch tests
   intScreen(k){ const it = BED.ints[k]; _hv2.copy(it.anchor).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; },
+  // #79 grab: names, pick up, set down on the surface under a point, throw, where a thing is (its underside, top and state), on-screen point
+  grab: {
+    list(){ return GRAB.list.map(it => it.name); },
+    pick(n){ const ok = grabPick(GRAB.items[n]); dirty = true; return ok; },
+    placeAt(n, [x, y, z]){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return null; const t = grabPlaceAt(it, x, z, y + .03); dirty = true; return t && [t.x, t.y, t.z].map(v => +v.toFixed(4)); },
+    tapAt(p){ grabRay(0, 0); _gv.set(...p).project(wcam); const r = canvas.getBoundingClientRect(); return grabPlaceRay(r.left + (_gv.x + 1) / 2 * r.width, r.top + (1 - _gv.y) / 2 * r.height); },
+    throw(n){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; grabTarget(it, it.relP, it.relQ); grabStep(0); /* start from the hand, as after a real pick-up */ const ok = grabThrow(); dirty = true; return ok; },
+    busy(){ return GRAB.list.some(it => it.anim) || (!!GRAB.held && GRAB.held.relP.distanceToSquared(grabTarget(GRAB.held, _gTP, _gTQ)) > 1e-8); },
+    state(n){ const it = GRAB.items[n]; it.g.updateWorldMatrix(true, true); const bb = new THREE.Box3(); for (const m of it.meshes) bb.expandByObject(m); // #85: what is shown (not a cloth's hidden draped self)
+      return { p: it.g.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(4)), inside: it.g.parent !== BED.g, base: +bb.min.y.toFixed(4), top: +bb.max.y.toFixed(4), held: it.held, anim: it.anim ? it.anim.k : null,
+        bb: [bb.min.x, bb.min.z, bb.max.x, bb.max.z].map(v => +v.toFixed(4)), on: it.on ? it.on.name : null }; },
+    screen(n){ const it = GRAB.items[n]; grabCenter(it, _hv2).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z }; },
+    inspect(){ return GRAB.inspect; },
+    view(n, yaw, pitch){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; GRAB.inspect = true; GRAB.rot.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')); // audit: turn it in front of the eye
+      grabTarget(it, it.relP, it.relQ); grabStep(0); dirty = true; return true; },
+  },
   rafStats(){ return iv.length ? { n: iv.length, median: +med(iv).toFixed(2), p95: +pct(iv, .95).toFixed(2) } : null; },
 };
 applyMode(); syncUI();
