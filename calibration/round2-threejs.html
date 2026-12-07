@@ -1502,28 +1502,34 @@ function buildBedroom(){
       const hw = (.135 + .012 * Math.min(1, y / .2)) * arc * (.93 + .07 * ft), hd = (.075 - .012 * y / H) * arc ** .5 * (.9 + .1 * ft);
       const ca = Math.cos(a), sa = Math.sin(a), x = hw * sp(ca, .35); let z = hd * sp(sa, .35);
       if (sa < 0) z = z * (1 + .2 * Math.sin(Math.PI * Math.min(1, y / (H - .05))) * (1 - (x / (hw + 1e-4)) ** 2)) - .0025 * Math.sin(x * 41 + y * 17) * Math.min(1, y / .1);
-      return [x * s, y, z * s]; };
+      // #62: it read as a perfect moulded shell. A half-full pack slumps: the top leans to one side and forward over the bulge, and the
+      // fabric gathers into soft horizontal rolls over the base where its weight settles. Every detail is placed through P(), so they follow
+      const u = y / H, roll = 1 + .022 * Math.sin(y * 105 + 1.3 * Math.sin(a * 2)) * Math.exp(-y / .075) * Math.min(1, y / .012), side = .5 + .5 * Math.sin(a * 3 + 1);
+      const wr = 1 + .006 * Math.sin(y * 64 + a * 5) * u * side;                       // a few shallow pull creases higher up
+      return [x * s * roll * wr + .022 * u * u, y - .008 * u * u * u, z * s * roll * wr - .016 * u * u * u]; };
     const rings = (y1, y0, n, s) => { const out = []; for (let r = 0; r <= n; r++){ const y = y1 + (y0 - y1) * r / n, ring = []; for (let i = 0; i < N; i++) ring.push(P(y, i / N * Math.PI * 2, s)); out.push(ring); } return out; };
     const tube = (pts, r, flatZ = 1, zc = 0) => { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(v => V3(v[0], v[1], v[2] - zc))), 4 * pts.length + 8, r, 8); g.scale(1, 1, flatZ); g.translate(0, 0, zc); return g; };
     const tab = (x, y, z, ry = 0) => { const g = new THREE.BoxGeometry(.011, .034, .004); g.translate(0, -.019, 0); g.rotateY(ry); g.translate(x, y, z); return g; };
     const pull = (x, y, z) => { const g = new THREE.BoxGeometry(.012, .01, .005); g.translate(x, y, z); return g; };
-    const C = [], L = [], Z = [], M = [];
+    const C = [], L = [], Z = [], M = [], M2 = [];
     C.push(loftGeo(rings(H - .002, 0, 34, 1)));                                       // body
     L.push(loftGeo(rings(.07, 0, 6, 1.014)));                                         // leather base panel
     const zr = [], zl = []; for (let k = 0; k <= 24; k++){ const y = .2 + (H - .006 - .2) * k / 24; zr.push(P(y, -.5, 1.008)); zl.push(P(y, -(Math.PI - .5), 1.008)); }
-    Z.push(tube([...zl, ...zr.reverse()], .0034));                                      // main zip up one side, over the top, down the other
+    Z.push(tube([...zl, ...zr.reverse()], .0034));
+    // #62: bound seams where the side gussets meet the front and back panels (round piping, a shade lighter), as every sewn pack has
+    for (const a of [-.32, -(Math.PI - .32), .42, Math.PI - .42]){ const sm = []; for (let k = 0; k <= 30; k++) sm.push(P(.03 + (H - .02) * k / 30, a, 1.004)); M2.push(tube(sm, .0032)); }                                      // main zip up one side, over the top, down the other
     for (const [x, y, z] of [P(.36, -.5, 1.02), P(.36, -(Math.PI - .5), 1.02)]){ M.push(pull(x, y, z)); L.push(tab(x, y - .004, z - .002)); }
     const fz = P(.15, -Math.PI / 2)[2], pz = fz - .012;                               // front pocket, stuffed, pressed onto the bulge
     const pg = pillowGeo(.21, .17, .055); pg.translate(0, .15, pz); C.push(pg);
     const pzip = []; for (let k = 0; k <= 12; k++){ const u = -1 + 2 * k / 12; pzip.push([u * .085, .218 - .012 * u * u, pz - .019 + .006 * u * u]); }
     Z.push(tube(pzip, .003)); M.push(pull(.07, .21, pz - .023)); L.push(tab(.07, .206, pz - .025));
     { const g = new THREE.BoxGeometry(.05, .024, .004); g.translate(0, .13, pz - .028); L.push(g); }  // patch
-    L.push(tube([[-.034, H - .014, 0], [-.03, H + .022, 0], [0, H + .034, 0], [.03, H + .022, 0], [.034, H - .014, 0]], .008, .4)); // grab handle
+    L.push(tube([[-.034, H - .014, 0], [-.03, H + .022, 0], [0, H + .034, 0], [.03, H + .022, 0], [.034, H - .014, 0]].map(([x, y, z]) => [x + .022, y - .008, z - .016]), .008, .4)); // grab handle, on the slumped top
     for (const s of [-1, 1]){ const bz = y => P(y, Math.PI / 2)[2] + .013;              // padded shoulder straps down the back
       C.push(tube([[s * .045, .405, bz(.405) - .01], [s * .06, .34, bz(.34)], [s * .072, .22, bz(.22)], [s * .08, .11, bz(.11)], [s * .09, .06, bz(.06)]], .022, .32, .085));
       Z.push(tube([[s * .09, .065, bz(.06) - .002], [s * .11, .04, bz(.04) - .006], [s * .125, .02, bz(.02) - .012]], .0035, .45, .07)); }
-    mesh(mergeG(C), cM, pk); mesh(mergeG(L), lM, pk); mesh(mergeG(Z), zM, pk); mesh(mergeG(M), mM, pk);
-    skip(b0, [cM, lM, zM, mM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
+    mesh(mergeG(C), cM, pk); mesh(mergeG(L), lM, pk); mesh(mergeG(Z), zM, pk); mesh(mergeG(M), mM, pk); const pM = fab([.2, .22, .26], 6); mesh(mergeG(M2), pM, pk);
+    skip(b0, [cM, lM, zM, mM, pM]); BED.solid.push([.94, 5.3, 1.3, 5.6]);
   }
   { // snake plant in a terracotta pot by the reading corner
     const PX = -1.42, PZ = 4.74, tM = plain([.46, .25, .15]), b0 = G.uR2AoN.value;
