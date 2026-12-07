@@ -1291,9 +1291,26 @@ function buildBedroom(){
   }
   hook(-50); hook(70);
   BED.solid.push([1.5, 5.06, 1.98, 5.54]);
-  const slM = fab([.32, .30, .27], 6);
-  rbox([-.135, 0, -.05], [.135, .035, .05], slM, .014, B).position.set(.5, .0175, 4.42); B.children.at(-1).rotation.y = .3; B.children.at(-1).position.y += .009;
-  rbox([-.135, 0, -.05], [.135, .035, .05], slM, .014, B).position.set(.6, .0175, 4.56); B.children.at(-1).rotation.y = -.15; B.children.at(-1).position.y += .009;
+  // slippers (audit 2026-12-07: two grey bricks). Mules: a foot-shaped sole (rubber edge, fabric footbed), an upper arched over the front
+  // 60% with a rolled throat edge, so the opening reads from the bed. Local x heel (-) to toe (+), 27 x 10 cm, built from y = 0 up.
+  { const slM = fab([.32, .30, .27], 6), soM = plain([.13, .115, .1]), L = .27, T0 = .4;
+    const hw = t => { const w = t < .68 ? .036 + .013 * Math.sin(Math.PI / 2 * t / .68) : .049 * Math.sqrt(Math.max(0, 1 - ((t - .68) / .32) ** 2)); return w * (t < .1 ? Math.sqrt(1 - ((.1 - t) / .1) ** 2) : 1); };
+    const X = t => -L / 2 + L * t, outline = [];
+    for (let i = 0; i <= 40; i++){ const t = i / 40; outline.push(new THREE.Vector2(X(t), hw(t))); }
+    for (let i = 39; i >= 1; i--){ const t = i / 40; outline.push(new THREE.Vector2(X(t), -hw(t))); }
+    const sole = new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: .012, bevelEnabled: true, bevelThickness: .003, bevelSize: .003, bevelSegments: 2, curveSegments: 4 });
+    sole.rotateX(-Math.PI / 2); sole.translate(0, .003, 0); // the shape's y is the slipper's -z; extruded up from the floor
+    const bed = new THREE.ShapeGeometry(new THREE.Shape(outline.map(v => v.clone().multiplyScalar(.93)))); bed.rotateX(-Math.PI / 2); bed.translate(.004, .0185, 0);
+    const NU = 24, NV = 18, pos = [], idx = [], H = t => .052 * Math.max(0, 1 - ((t - T0) / (1 - T0)) ** 1.8) ** .6;
+    for (let i = 0; i <= NU; i++){ const t = T0 + (1 - T0) * i / NU; for (let j = 0; j <= NV; j++){ const f = Math.PI * j / NV, w = hw(t) * 1.04 + .002;
+      pos.push(X(t) + .004 * Math.sin(f) * (1 - i / NU), .016 + H(t) * Math.sin(f) ** .8 * (1 + .03 * Math.sin(t * 40 + f * 3)), w * Math.cos(f)); } }
+    for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++){ const a = i * (NV + 1) + j, c = a + NV + 1; idx.push(a, c, a + 1, a + 1, c, c + 1); }
+    const up = new THREE.BufferGeometry(); up.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); up.setIndex(idx); up.computeVertexNormals();
+    { const uv = [], p = up.attributes.position; for (let i = 0; i < p.count; i++) uv.push(p.getX(i) / .3, (p.getY(i) + p.getZ(i)) / .3); up.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
+    const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, j) => { const f = Math.PI * j / 12, w = hw(T0) * 1.04 + .002;
+      return V3(X(T0) + .004 * Math.sin(f), .016 + H(T0) * Math.sin(f) ** .8, w * Math.cos(f)); })), 40, .0055, 8, false);
+    for (const [x, z, ry, rz] of [[.5, 4.42, .3, 0], [.62, 4.57, -.55, .0]]){ const g = new THREE.Group(); at(g, x, .0095, z); g.rotation.y = ry; g.rotation.z = rz; B.add(g); // on the rug's top (.009)
+      mesh(sole, soM, g); mesh(bed, slM, g); mesh(up, slM, g); mesh(rim, slM, g); } }
 
   // ---- curtains: linen panels on a brass rod, stacked off the opening (z <= .96 so the beam's near edge, which drifts to -z as it
   // crosses the room, never touches the left stack); closing them narrows the beam to a slit and the panels glow where the sun is behind them
