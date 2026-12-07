@@ -1501,8 +1501,16 @@ function buildBedroom(){
     // threshold: oak saddle, bevelled by a second thin step, and the light under the door
     rbox([X0 - .006, 0, ZW - .07], [X1 + .006, .012, ZW], plain([.42, .3, .19]), .004, DG);
     box([X0 + .01, .012, ZW - .0062], [X1 - .01, .019, ZW - .006], leakM, DG, { cast: false, recv: false });
-    const lk = mesh(new THREE.PlaneGeometry(X1 - X0, .09), new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(.5, .4, .28), transparent: true, opacity: .16, depthWrite: false }), DG);
-    lk.rotation.x = -Math.PI / 2; lk.position.set((X0 + X1) / 2, .0125, ZW - .11); lk.name = 'door_leak_floor';             // a faint warm tongue on the saddle and floor
+    // audit 2026-12-07: the tongue was one flat 9 cm sheet at the saddle's height (12.5 mm), so past the saddle it hovered over the floor with
+    // hard edges and read from the side as a glowing plank. Now two pieces with one fade: on the saddle's top from the door, then on the floor
+    // from the saddle's edge, a cubic fade gone 6 cm past the saddle, and toward both ends (same peak colour and opacity as before, at the door).
+    const lkT = canvasTex(64, 64, (g, w, h) => { const im = g.createImageData(w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ const a = (1 - y / h) ** 3 * Math.min(1, Math.sin(Math.PI * (x + .5) / w) * 2.2); im.data.set([255, 255, 255, 255 * a], (y * w + x) * 4); }
+      g.putImageData(im, 0, 0); });
+    const lkPart = (z0, z1, y, v0, v1, name) => { const pg = new THREE.PlaneGeometry(X1 - X0, z1 - z0), uv = pg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + (v1 - v0) * uv.getY(i));
+      const m = mesh(pg, new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB(.5, .4, .28), alphaMap: lkT, transparent: true, opacity: .16, depthWrite: false }), DG, false);
+      m.rotation.x = -Math.PI / 2; m.position.set((X0 + X1) / 2, y, (z0 + z1) / 2); m.name = name; return m; };
+    lkPart(ZW - .072, ZW - .006, .0125, 1, .35, 'door_leak_saddle'); lkPart(ZW - .13, ZW - .072, .0035, .35, 0, 'door_leak_floor'); // uv v 1 = at the door
     // hinges: three brass knuckles on the left edge, each a barrel with two caps and a leaf plate
     for (const y of [.24, 1.02, 1.8]){
       at(mesh(new THREE.CylinderGeometry(.007, .007, .1, 12), brass, DG), X0 - .003, y, ZW - .021);
