@@ -1043,9 +1043,15 @@ function buildBedroom(){
   at(mesh(new THREE.TorusGeometry(.022, .0055, 8, 16, Math.PI), mugM, B), 1.63, .565, 2.08).rotation.set(0, Math.PI / 2, -Math.PI / 2);
   { // a small glazed dish by the lamp with a ring and a key in it
     const dish = lathe([[.001, 0], [.028, 0], [.042, .01], [.047, .017], [.044, .018], [.038, .012], [.024, .005], [.001, .005]], plain([.16, .2, .23]), 32); B.add(dish); dish.position.set(1.79, .52, 2.38); // moved 7.5 cm out for the standing frame (round 3 item 8)
-    const kg = []; const ring = new THREE.TorusGeometry(.009, .0024, 6, 16); place(ring, 1.775, .528, 2.37, Math.PI / 2 - .15, 0, 0); kg.push(ring);
-    const kb = new THREE.BoxGeometry(.045, .002, .008); place(kb, 1.81, .527, 2.39, 0, .6, .05); kg.push(kb);
-    const kh = new THREE.TorusGeometry(.009, .003, 6, 14); place(kh, 1.825, .53, 2.365, Math.PI / 2, 0, .1); kg.push(kh);
+    const kg = []; const ring = new THREE.TorusGeometry(.009, .0022, 10, 40); place(ring, 1.80, .528, 2.364, Math.PI / 2 - .15, 0, 0); kg.push(ring);
+    // audit 2026-12-07: the key was a flat bar and a torus, unreadable. Now one outline: a round bow with its hole, a shoulder, a blade with
+    // cut teeth along one edge and a groove, 2 mm thick with a 0.4 mm bevel; it lies in the dish tilted against its wall
+    const ks = new THREE.Shape(); ks.absarc(0, 0, .011, .35, Math.PI * 2 - .35, false); ks.lineTo(.013, -.0035); ks.lineTo(.016, -.0045); ks.lineTo(.016, -.003);
+    for (const [x, y] of [[.021, -.003], [.023, -.0052], [.026, -.0052], [.028, -.003], [.031, -.0045], [.034, -.0045], [.036, -.003], [.039, -.0038], [.043, -.0038], [.045, -.002]]) ks.lineTo(x, y);
+    ks.lineTo(.045, .0018); ks.lineTo(.016, .003); ks.lineTo(.016, .0045); ks.lineTo(.013, .0035); ks.lineTo(Math.cos(.35) * .011, Math.sin(.35) * .011);
+    const kHole = new THREE.Path(); kHole.absarc(-.004, 0, .0032, 0, Math.PI * 2, true); ks.holes.push(kHole);
+    const kb = new THREE.ExtrudeGeometry(ks, { depth: .0016, bevelEnabled: true, bevelThickness: .0004, bevelSize: .0004, bevelSegments: 1, curveSegments: 10 });
+    kb.scale(.75, .75, 1); kb.rotateX(-Math.PI / 2); place(kb, 1.781, .5272, 2.385, 0, -.3, .03); kg.push(kb); // 4.2 cm: the dish's flat floor is 4.8 cm across
     mesh(mergeG(kg), brass, B);
   }
   // nightstand B: a stack of books with the reading glasses on top, a glass of water, a small alarm clock
