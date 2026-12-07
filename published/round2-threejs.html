@@ -651,11 +651,25 @@ function addInt(name, anchor, hit, labels, apply){
   const it = { name, anchor: V3(...anchor), hit, labels, apply, s: 0, to: 0 };
   BED.ints[name] = it; for (const m of hit) m.userData.int = it; BED.prox.push(...hit); apply(0); return it;
 }
+// #87: sit on the bed or the armchair: state 0..1 moves the eye from where you stood to the seat (turning you to face out on the way down);
+// looking around stays free while seated; any move key or the joystick stands you up, back where you were
+const lerpA = (a, b, t) => a + ((((b - a) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * t;
+function sitInt(name, anchor, hit, labels, seat){
+  const it = addInt(name, anchor, hit, labels, e => { const it = BED.ints[name]; // (addInt calls this once before it returns)
+    if (e <= 0){ if (it.from) WALK.p.copy(it.from.p); it.from = null; return; }
+    if (!it.from){ it.from = { p: WALK.p.clone(), yaw: WALK.yaw, pitch: WALK.pitch }; it.seat = seat(); }
+    WALK.p.lerpVectors(it.from.p, it.seat.p, e);
+    if (it.to > .5){ WALK.yaw = lerpA(it.from.yaw, it.seat.yaw, e); WALK.pitch = it.from.pitch + (it.seat.pitch - it.from.pitch) * e; }
+  });
+  it.sit = true; return it;
+}
+const sitting = () => Object.values(BED.ints).find(it => it.sit && (it.s > 0 || it.to > 0));
 function intStep(dt){
   let mv = false;
   for (const it of Object.values(BED.ints)){
     if (it.s === it.to) continue;
-    it.s = it.to > it.s ? Math.min(it.to, it.s + dt / .45) : Math.max(it.to, it.s - dt / .45); it.apply(ease(it.s)); mv = true;
+    const T = it.sit ? .7 : .45; it.s = it.to > it.s ? Math.min(it.to, it.s + dt / T) : Math.max(it.to, it.s - dt / T); it.apply(ease(it.s)); mv = true;
+    if (it.auto && it.s === 1){ it.to = 0; GRAB.msg = it.auto; GRAB.msgT = performance.now() + 1800; } // #87 a press that springs back (the locked door)
   }
   return mv;
 }
@@ -855,6 +869,9 @@ function buildBedroom(){
   const bookM = plain([.17, .2, .22]), pageM = plain([.66, .62, .52]);
   addAo([-.12, 0, 2.58], [1.94, .5, 4.22]); skip(a0, [frameM, sheetM, duvetM, throwM, pilM, sageM, bookM, pageM]);
   BED.solid.push([-.18, 2.53, 2.0, 4.27]); // the bed, with the duvet's overhang
+  // #87: sit on the bed: on the long side you are on, where you stand along it, facing away from the bed
+  sitInt('sitbed', [.8, .55, 4.2], [prox([-.12, .3, 2.56], [1.95, .62, 4.24])], ['坐在床邊', '站起來'], () => {
+    const n = WALK.p.z > 3.4, x = clamp(WALK.p.x, .15, 1.45); return { p: V3(x, 1.12, n ? 4.12 : 2.68), yaw: n ? Math.PI : 0, pitch: -.22 }; });
   walkAo([-.1, .015, 2.6], [1.92, .5, 4.2]); // round 3: 1.5 cm up (was 3): the Blender frame stands 16 cm clear, so more light reaches under it
   // round 3 (item 4): frame, mattress, duvet and pillows are modelled in Blender (tools/blender/bed.py -> assets/blender/bed.glb, geometry + UVs only):
   // a bevelled solid-wood frame (legs + rails, UV u along each board's grain, in metres), a mattress rounded 6 cm, a cloth-simulated duvet whose top
@@ -1171,7 +1188,9 @@ function buildBedroom(){
   const chT = PAL ? knit([.42, .385, .31], 2.5) : pfab([.52, .47, .38], 5); // #48 ?pal: an oatmeal knit (the plain beige linen read as a paper towel over the arm)
   addAo([-1.92, 0, 3.5], [-1.05, .8, 4.3], .22); skip(a0, [chT]); const chSk = [a0, G.uR2AoN.value];
   walkAo([-1.88, .03, 3.54], [-1.08, .42, 4.26], .2);
-  const ch = new THREE.Group(); at(ch, -1.42, 0, 3.88); ch.rotation.y = .35; B.add(ch); // x -1.5 -> -1.42 (round 3): the new chair is deeper, its back corner kept 5 cm off the window wall
+  const ch = new THREE.Group(); at(ch, -1.42, 0, 3.88); ch.rotation.y = .35; B.add(ch); ch.updateMatrixWorld(true);
+  sitInt('sitchair', [-1.4, .5, 3.89], [prox([-.2, .3, -.22], [.25, .52, .22], ch)], ['坐下', '站起來'], () => // #87: the seat only (not the arms with the book)
+    ({ p: ch.localToWorld(V3(-.04, 1.1, 0)), yaw: Math.atan2(-Math.cos(.35), Math.sin(.35)), pitch: -.18 })); // x -1.5 -> -1.42 (round 3): the new chair is deeper, its back corner kept 5 cm off the window wall
   // round 3: Poly Haven modern_arm_chair_01 (CC0, 1k, 8916 tris). The file is 0.82 x 1.023 x 0.987 m (w x h x d) with the seat cushion
   // at .565 and the arms at .68-.74; scaled x .78 -> seat .44, overall .80, arms .53-.58, .64 wide, .77 deep. Front is +z, turned to +x.
   // Arms (scaled, here): wooden rest 6.6 cm wide at |z| .254-.32, top .53 at x -.19 rising to .58 at x +.23; seat top .44 for |z| < .22
@@ -1558,12 +1577,15 @@ function buildBedroom(){
     const hy = 1.0, hx = X1 - .065, hM = plain([.08, .075, .07]);
     at(mesh(new THREE.CylinderGeometry(.026, .028, .008, 28), hM, DG), hx, hy, ZW - .024).rotation.x = Math.PI / 2;
     at(mesh(new THREE.CylinderGeometry(.009, .009, .05, 14), hM, DG), hx, hy, ZW - .05).rotation.x = Math.PI / 2;
-    const lv = new THREE.Group(); at(lv, hx, hy, ZW - .073); DG.add(lv);
+    const lv = new THREE.Group(); at(lv, hx, hy, ZW - .073); DG.add(lv); lv.userData.keep = true; // #87 the lever moves: kept out of the bake below
     mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V3(0, 0, 0), V3(-.04, -.003, -.004), V3(-.1, -.006, .004), V3(-.125, -.01, .016)]), 20, .009, 10), hM, lv);
     at(mesh(new THREE.SphereGeometry(.009, 10, 8), hM, lv), -.125, -.01, .016);
     at(mesh(new THREE.CylinderGeometry(.02, .02, .006, 24), hM, DG), hx, hy - .1, ZW - .023).rotation.x = Math.PI / 2;
     box([hx - .003, hy - .108, ZW - .027], [hx + .003, hy - .092, ZW - .026], gapM, DG, { cast: false });
     BED.solid.push([X0 - .08, ZW - .08, X1 + .08, ZW]);                                                    // it blocks the walker (it never opens)
+    // #87: the lever presses down, the door is locked (there is no hallway yet): it springs back with a small rattle
+    addInt('roomdoor', [hx - .06, hy, ZW - .08], [prox([hx - .16, hy - .06, ZW - .1], [hx + .04, hy + .06, ZW - .01])], ['轉門把', '轉門把'],
+      e => { const it = BED.ints.roomdoor; lv.rotation.z = e * (.5 + (it && it.to < .5 ? .1 * Math.sin(e * Math.PI * 3) : 0)); }).auto = '門鎖著，打不開';
     BED.door = { x0: X0, x1: X1 };
   }
   if (DOOR_ON){ // P1-5: a double socket low on the wall right of the door, a white charging cable plugged in, running along the skirting toward the bed
@@ -1577,9 +1599,9 @@ function buildBedroom(){
   }
   if (DOOR_ON){ // P1-4/5: bake the ~60 door and socket parts into one mesh per look (material type, colour, map, opacity): a few draw calls instead of ~60
     DG.updateMatrixWorld(true); const inv = DG.matrixWorld.clone().invert(), by = new Map();
-    DG.traverse(o => { if (!o.isMesh) return; const m = o.material, key = [m.type, m.color.getHexString(), m.map ? m.map.uuid : '', m.transparent, m.opacity].join();
+    DG.traverse(o => { if (!o.isMesh || o.parent.userData.keep) return; const m = o.material, key = [m.type, m.color.getHexString(), m.map ? m.map.uuid : '', m.transparent, m.opacity].join();
       if (!by.has(key)) by.set(key, [m, []]); by.get(key)[1].push(o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); });
-    for (const c of [...DG.children]) DG.remove(c);
+    for (const c of [...DG.children]) if (!c.userData.keep) DG.remove(c);
     for (const [m, gs] of by.values()){ const me = new THREE.Mesh(mergeG(gs), m); me.castShadow = false; me.receiveShadow = !m.isMeshBasicMaterial; DG.add(me); }
     DG.userData.parts = [...by.values()].reduce((n, v) => n + v[1].length, 0); }
   { // laundry basket by the wardrobe: woven, a shirt and a towel spilling over the rim. Issue #15: the shirt and towel are cloth-simulated in
@@ -1778,6 +1800,7 @@ function updHint(){
   else if (on){
     wcam.getWorldDirection(_hv1);
     const cand = (p, label) => { _hv2.copy(p).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) return; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = p; txt = label; } };
+    const sb = BED.ints.sitbed; if (sb && !sb.s) sb.anchor.set(clamp(WALK.p.x, .15, 1.45), .55, WALK.p.z > 3.4 ? 4.2 : 2.6); // #87 the bed's edge in front of you
     for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0]);
     for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label);
     if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; _hv2.copy(best).project(wcam); const r = canvas.getBoundingClientRect();
@@ -2941,6 +2964,7 @@ function walkStep(dt){
   let s = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0) + WALK.joy.x;
   const looked = WALK.lookDirty; WALK.lookDirty = false;
   const m = Math.hypot(f, s); if (m < 1e-3) return looked;
+  const st = sitting(); if (st){ st.to = 0; return looked; } // #87 a move key while seated stands you up (and you walk once you are up)
   if (m > 1){ f /= m; s /= m; }
   const sp = WALK.speed * (has('ShiftLeft', 'ShiftRight') ? 1.8 : 1) * dt, sy = Math.sin(WALK.yaw), cy = Math.cos(WALK.yaw);
   WALK.p.x += (-sy * f + cy * s) * sp; WALK.p.z += (-cy * f - sy * s) * sp; WALK.p.y = WALK.eye;
@@ -2966,7 +2990,7 @@ function dip(ms){ // cover the canvas, then fade the cover away: the furniture c
 function exitWalk(){
   if (!WALK.on) return;
   WALK.on = false; WALK.keys.clear(); WALK.tap.clear(); WALK.look = null; joyEnd();
-  grabReset(); stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
+  grabReset(); for (const it of Object.values(BED.ints)) if (it.sit){ it.s = it.to = 0; it.from = null; } stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.setSize(W, H, false); if (dust.u) dust.u.uSize.value = DUST_SIZE; dirty = true; if (WALK.ui){ WALK.ui = false; dip(350); }
 }
