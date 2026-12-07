@@ -20,7 +20,11 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(channel=os.environ.get("LUMEN_BROWSER", "msedge" if os.name == "nt" else "chrome"))
     for kw in ({"viewport": {"width": 1280, "height": 900}}, {"viewport": {"width": 390, "height": 844}, "device_scale_factor": 3, "has_touch": True, "is_mobile": True}):
         c = b.new_context(**kw); pg = c.new_page(); pg.on("response", rec)
-        pg.goto(url); pg.wait_for_function("window.__r2 && window.__r2.ready", timeout=90000)
+        # #54: the live artifact frame sends connect-src without data:, so fetch(data:...) fails there; serve the page the same way here
+        pg.route("**/*.html", lambda rt: (lambda r: rt.fulfill(response=r, headers={**r.headers, "content-security-policy": "connect-src 'self'"}))(rt.fetch()))
+        pg.goto(url); pg.wait_for_function("window.__r2 && (window.__r2.ready || window.__r2.error)", timeout=90000)
+        er = pg.evaluate("window.__r2.error || ''")
+        if er: bad.append(("page error", er[:160]))
         try: pg.evaluate("window.__r2.set({walk: true})")
         except Exception as e: print("walk entry:", str(e)[:120])
         pg.wait_for_timeout(8000); c.close()
