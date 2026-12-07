@@ -825,7 +825,7 @@ function buildBedroom(){
   };
   const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => { g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz))); g.translate(x, y, z); return g; };
   // #79: a thing you can pick up gets its own group, pivot at the middle of its underside, so it can be lifted, turned and set down
-  const grabGroup = (name, label, ms, opt = {}) => { const bb = new THREE.Box3(); for (const m of ms){ m.updateMatrixWorld(true); bb.expandByObject(m); }
+  const grabGroup = (name, label, ms, opt = {}) => { const bb = new THREE.Box3(); for (const m of ms){ m.updateWorldMatrix(true, true); bb.expandByObject(m); } // #83: parents too (the coat's hook group had moved since its last update)
     const g = new THREE.Group(), c = bb.getCenter(new THREE.Vector3()); g.position.set(c.x, bb.min.y, c.z); B.add(g); g.updateMatrixWorld(true);
     for (const m of ms) g.attach(m); return grabReg(name, label, g, opt); };
   const sheetGeo = (nu, nv, f, up) => { // grid sheet f(u,v)->[x,y,z], u,v in 0..1; wound so the summed normal points along `up`
@@ -911,6 +911,10 @@ function buildBedroom(){
           geo.computeBoundingBox(); const [x, z, r] = pil[o.name]; o.rotation.set(...r); o.position.set(x, .505 - geo.boundingBox.min.y, z); } // bottom on the sheet (top .5), 5 mm sunk
         o.material = { bed_frame: frameM, bed_mattress: sheetM, bed_duvet: duvetM, bed_cushion: sageM }[o.name] || pilM; o.castShadow = o.receiveShadow = true; o.material.side = THREE.DoubleSide; B.add(o); }
       { const du = B.children.find(o => o.name === 'bed_duvet'); if (du) B.userData.drapeMoved = drapeOn(du); }
+      // #83: registered only now: drapeOn reads each draped mesh's own matrix as its world matrix, so they stay children of B until it has run
+      for (const [n, k] of [['bed_pillow1', 'pillow1'], ['bed_pillow2', 'pillow2']]){ const o = B.children.find(c => c.name === n); if (o) grabGroup(k, '枕頭', [o]); }
+      { const t = B.children.find(c => c.name === 'bed_throw'); if (t) grabGroup('bedthrow', '毯子', [t], { pack: { w: .34, d: .26, h: .075, mat: t.material } }); }
+      { const s = B.children.filter(c => c.name.startsWith('bed_sweater')); if (s.length) grabGroup('sweater', '毛衣', s, { pack: { w: .27, d: .2, h: .05, mat: s[0].material } }); }
       res(); }, undefined, () => rej(new Error('model failed: bed.glb')))));
   }
   const fold = [[1.28, .56, 2.68], [1.29, .575, 2.9], [1.27, .585, 3.4], [1.285, .578, 3.75], [1.28, .575, 4.1]].map(v => V3(v[0], v[1] + dg.userData.pf(Math.min(v[0], 1.28), v[2]), v[2])); // #28: rides on the puff
@@ -1197,7 +1201,8 @@ function buildBedroom(){
   // round 3 (item 4): the throw over the room-side arm is cloth-simulated in Blender on this chair (tools/blender/chairthrow.py -> assets/blender/chair_throw.glb,
   // chair-local, 9 mm thick, inner edge tucked by the seat, 7072 tris); it replaces the hand-made sheet that floated up to 2-3 cm off the arm
   PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/chair_throw.json', g => {
-    for (const o of [...g.scene.children]) if (o.isMesh){ o.material = chT; o.castShadow = o.receiveShadow = true; ch.add(o); }
+    const cto = []; for (const o of [...g.scene.children]) if (o.isMesh){ o.material = chT; o.castShadow = o.receiveShadow = true; ch.add(o); cto.push(o); }
+    grabGroup('chairthrow', '毯子', cto, { pack: { w: .3, d: .24, h: .06, mat: chT } });
     res(); }, undefined, () => rej(new Error('model failed: chair_throw.glb')))));
   { // a book left open, face down, on the other arm
     const abT = new THREE.Group(); at(abT, -.03, .5445, -.287); abT.rotation.z = .11; ch.add(abT); // round 3 clip fix: on the arm's top (y .5445 here), tilted to its 11% rise toward the front
@@ -1306,7 +1311,7 @@ function buildBedroom(){
   { const tbM = fab([.45, .40, .32], 12); tbM.vertexColors = true;
     PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/tote.json', g => {
       g.scene.traverse(o => { if (o.isMesh){ o.material = tbM; o.castShadow = o.receiveShadow = true; o.name = 'tote_body'; } });
-      for (const o of [...g.scene.children]) tg.add(o); res(); }, undefined, () => rej(new Error('model failed: tote.glb'))))); }
+      for (const o of [...g.scene.children]) tg.add(o); grabGroup('tote', '托特包', [tg], { pack: { w: .36, d: .28, h: .035, mat: toteM } }); res(); }, undefined, () => rej(new Error('model failed: tote.glb'))))); }
   const ribbon = (pts, w, nz) => { // a flat strap along pts, its width across the curve in the plane whose normal is nz
     const c = new THREE.CatmullRomCurve3(pts), n = 40, pos = [], idx = [];
     for (let i = 0; i <= n; i++){ const p = c.getPointAt(i / n), t = c.getTangentAt(i / n), b = new THREE.Vector3().crossVectors(t, nz).normalize().multiplyScalar(w / 2);
@@ -1317,6 +1322,7 @@ function buildBedroom(){
     mesh(ribbon(sp, .025, V3(0, 0, 1)), toteM, tg);
   }
   hook(-50); hook(70);
+  grabGroup('coat', '大衣', [cb], { pack: { w: .42, d: .3, h: .09, mat: coatM } }); // #83: off the hook it is carried folded; set down by the stand it goes back on the hook
   BED.solid.push([1.5, 5.06, 1.98, 5.54]);
   // slippers (audit 2026-12-07: two grey bricks). Mules: a foot-shaped sole (rubber edge, fabric footbed), an upper arched over the front
   // 60% with a rolled throat edge, so the opening reads from the bed. Local x heel (-) to toe (+), 27 x 10 cm, built from y = 0 up.
@@ -1798,7 +1804,17 @@ function grabReg(name, label, g, opt = {}){ // opt.ao: its object-occlusion boxe
   const it = { name, label, g, h: sz.y, r: Math.hypot(sz.x, sz.z) / 2, hx: sz.x / 2, hz: sz.z / 2, meshes: [], anim: null, held: false, hy: 0, relP: new THREE.Vector3(), relQ: new THREE.Quaternion(),
     rest: { p: g.position.clone(), q: g.quaternion.clone() }, on: null, solid: opt.solid || null,
     ao: (opt.ao || []).map(i => ({ i, a: G.uR2AoA.value[i].clone().sub(g.position), b: G.uR2AoB.value[i].clone().sub(g.position) })) };
-  g.traverse(o => { if (o.isMesh){ o.userData.grab = it; it.meshes.push(o); } });
+  g.traverse(o => { if (o.isMesh){ o.userData.grab = it; it.meshes.push(o); o.geometry.computeBoundingSphere(); o.geometry.computeBoundingBox(); } }); // #83: drapeOn moves vertices without updating the bounds, and rays cull by them
+  if (opt.pack){ // #83 cloth: a folded bundle (a squashed pillow shape with a few fold ridges on top), hidden until it is picked up
+    const { w, d, h, mat } = opt.pack, pg = pillowGeo(w, h, d), P = pg.attributes.position;
+    const UV = pg.attributes.uv; // flat-projected UVs (the sphere's gathered into a star at the top), a fold across the middle and soft ridges
+    for (let i = 0; i < P.count; i++){ const x = P.getX(i), y = P.getY(i), z = P.getZ(i); UV.setXY(i, x / .25 + (y < 0 ? .5 : 0), z / .25);
+      if (y > 0) P.setY(i, y + .007 * Math.sin(x / w * 19 + 1) * Math.cos(z / d * 3) + .004 * Math.sin(z / d * 11) - .012 * Math.exp(-((x / w) ** 2) / .004)); }
+    pg.translate(0, h / 2, 0); pg.computeVertexNormals(); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(P.count * 3).fill(.85), 3)); // a vertex-coloured material (the tote's) reads .85, not black
+    const pm = new THREE.Mesh(pg, mat); pm.castShadow = false; pm.receiveShadow = true; pm.visible = false; pm.userData.grab = it; g.add(pm);
+    it.pack = { m: pm, orig: g.children.filter(o => o !== pm), meshes0: it.meshes, dims: { h: it.h, r: it.r, hx: it.hx, hz: it.hz }, pdims: { h, r: Math.hypot(w, d) / 2, hx: w / 2, hz: d / 2 },
+      home: { p: g.position.clone(), q: g.quaternion.clone() } };
+    it.packed = false; }
   GRAB.items[name] = it; GRAB.list.push(it); return it;
 }
 const grabCenter = (it, v) => v.set(0, it.h / 2, 0).applyQuaternion(it.g.quaternion).add(it.g.position);
@@ -1872,16 +1888,24 @@ function pickGrab(cx, cy, occl){ // the nearest thing at rest under the pointer,
   if (occl){ _gray.far = h.distance - .005; const v = grabVis().filter(o => !o.userData.grab); if (_gray.intersectObjects(v, false).length) return null; }
   return h.object.userData.grab;
 }
+function grabPack(it, on){ const P = it.pack; if (!P || it.packed === on) return; it.packed = on;
+  for (const o of P.orig) o.visible = !on; P.m.visible = on; it.meshes = on ? [P.m] : P.meshes0; Object.assign(it, on ? P.pdims : P.dims); }
+function grabHome(it){ // cloth set down within 30 cm of where it was (and on what it was on, still in place) goes back to its draped or hanging self
+  const P = it.pack; if (!P || !it.packed) return;
+  const p = it.g.position, H = P.home.p, on = it.homeOn; if (Math.hypot(p.x - H.x, p.z - H.z) > .3) return; // 30 cm: by the stand the footprint check pushes it off the legs
+  if (on && (on.packed || on.held || on.anim || on.g.position.distanceTo(on.pack ? on.pack.home.p : on.rest.p) > .01)) return;
+  p.copy(H); it.g.quaternion.copy(P.home.q); grabPack(it, false); it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion);
+}
 function grabDeps(it, out = []){ // things resting on it, and on those
   for (const o of GRAB.list) if (o.on === it && !o.held && !o.anim && !out.includes(o)){ out.push(o); grabDeps(o, out); }
   return out;
 }
 function grabPick(it){
   if (!it || GRAB.held || it.held || it.anim) return false;
-  if (!GRAB.onInit){ GRAB.onInit = true; const vis = grabVis(); for (const o of GRAB.list) grabSupport(o, vis); }
+  if (!GRAB.onInit){ GRAB.onInit = true; const vis = grabVis(); for (const o of GRAB.list){ grabSupport(o, vis); if (o.homeOn === undefined) o.homeOn = o.on; } }
   const deps = grabDeps(it); grabAo(it, false); it.on = null;
   if (it.solid){ const k = BED.solid.indexOf(it.solid); if (k >= 0) BED.solid.splice(k, 1); }
-  it.held = true; GRAB.held = it; GRAB.inspect = false; GRAB.rot.identity();
+  grabPack(it, true); it.held = true; GRAB.held = it; GRAB.inspect = false; GRAB.rot.identity();
   it.hy = grabYaw(it.g.quaternion) - WALK.yaw;
   camQ(_gq).invert(); it.relP.copy(it.g.position).sub(WALK.p).applyQuaternion(_gq); it.relQ.copy(_gq).multiply(it.g.quaternion);
   for (const d of deps){ d.anim = { k: 'fall', v: 0, y1: d.g.position.y }; grabAo(d, false); }
@@ -1949,7 +1973,7 @@ function grabStep(dt){
       if (u >= 1) it.anim = { k: 'fall', v: 0, y1: A.y1 };
     } else if (A.k === 'fall'){
       A.v -= 9.8 * dt; p.y += A.v * dt;
-      if (p.y <= A.y1){ p.y = A.y1; if (A.v < -.3) A.v = -A.v * .28; else { it.anim = null; it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion); grabAo(it, true); grabSupport(it, grabVis()); } }
+      if (p.y <= A.y1){ p.y = A.y1; if (A.v < -.3) A.v = -A.v * .28; else { it.anim = null; it.rest.p.copy(p); it.rest.q.copy(it.g.quaternion); grabHome(it); grabAo(it, true); grabSupport(it, grabVis()); } }
     } else { // fly: ballistic, tumbling; a wall or a cabinet side bounces it back at a third of the speed, an upward face catches it
       A.t += dt; _gv.copy(p); A.v.y -= 9.8 * dt; p.addScaledVector(A.v, dt);
       it.g.quaternion.premultiply(_gq.setFromAxisAngle(A.ax, A.w * dt));
@@ -1968,7 +1992,7 @@ function grabStep(dt){
   return mv;
 }
 function grabReset(){ // leaving walk mode: the thing in hand goes back to where it last rested; anything moving finishes at once
-  const H = grabRelease(); if (H){ H.g.position.copy(H.rest.p); H.g.quaternion.copy(H.rest.q); grabAo(H, true); }
+  const H = grabRelease(); if (H){ H.g.position.copy(H.rest.p); H.g.quaternion.copy(H.rest.q); grabHome(H); grabAo(H, true); }
   for (const it of GRAB.list){ const A = it.anim; if (!A) continue; it.anim = null;
     if (A.k === 'fly'){ it.g.position.copy(it.rest.p); it.g.quaternion.copy(it.rest.q); grabAo(it, true); continue; }
     if (A.k === 'move'){ it.g.position.set(A.p1.x, A.y1, A.p1.z); it.g.quaternion.copy(A.q1); } else it.g.position.y = A.y1;

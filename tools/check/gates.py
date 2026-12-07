@@ -45,6 +45,7 @@ with sync_playwright() as p:
 """
 _m = open(os.path.join(D, "..", "..", "calibration", "round2-threejs.html"), "rb").read(); _lf = _m.count(b"\n") - _m.count(b"\r\n")  # #28: the CRLF rule (a sed -i once turned it all to LF)
 w(f"[crlf] lines {_m.count(b'\n')} bare LF {_lf}"); verdict["crlf"] = "pass" if _lf == 0 else "fail"
+import subprocess as _sp; _o = _sp.run(PY + ["swallow.py"], capture_output=True, text=True, encoding="utf-8").stdout; w("[swallow]", _o.strip()[-400:]); verdict["swallow"] = "pass" if "verdict PASS" in _o else "fail"  # #83 a // comment hiding code
 out = run("probe", PY + ["-c", probe, U], 120) or ""
 w(out.strip()[-800:])
 if '"ready":true' not in out:
@@ -78,6 +79,6 @@ else:
     o = run("budget", PY + ["budget.py"], 60) or ""; w(o.strip()[-500:]); verdict["budget"] = "pass" if "verdict PASS" in o else "fail"
     o = run("pubfiles", PY + ["pubfiles.py", f"{O}/files.json", U], 240) or ""; w(o.strip()[-500:]); verdict["pubfiles"] = "pass" if "verdict PASS" in o else "fail"
 w(f"total {time.time() - T0:.0f}s"); w("VERDICT", json.dumps(verdict, ensure_ascii=False))
-KEYS = {"probe", "parity", "measure", "errs", "interact", "grab", "perf", "mobile", "walkbtn", "budget", "pubfiles", "crlf"}  # 12 gates (9 + #10 walkbtn + #28 crlf + #79 grab)
+KEYS = {"probe", "parity", "measure", "errs", "interact", "grab", "perf", "mobile", "walkbtn", "budget", "pubfiles", "crlf", "swallow"}  # 13 gates (9 + #10 walkbtn + #28 crlf + #79 grab + #83 swallow)
 ok = set(verdict) == KEYS and all(v == "pass" for v in verdict.values())
 w("ALL GATES", "PASS" if ok else "NOT PASSED"); sys.exit(0 if ok else 1)
