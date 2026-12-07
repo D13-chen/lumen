@@ -1649,13 +1649,20 @@ function buildBedroom(){
     // clamped to x <= -1.835, through the pleats that reach -1.808). The loop is an ellipse 4.2 x 11.8 cm (half-axes) round the bundle (2.5 x 8 cm at
     // the tie), only its far arc kept and closed at the hook, so the cord runs straight from the hook to where it meets the fabric. Shown only while
     // the curtains are fully open; once they start to close the cord hangs from its hook instead. Measured by tools/check/tiegap.py
+    // audit 2026-12-07: the 9 mm round cord read as a bent wire. The loop is now a fabric band, 3.2 cm tall and 5 mm thick (a tube flattened:
+    // each ring's offset from the curve is split into its vertical part, stretched, and its horizontal part, squashed), the same path round the stack
+    const tieBand = (cv, H = .032, T = .005, r = .009) => { const g = new THREE.TubeGeometry(cv, 120, r, 12, true), p = g.attributes.position, c = V3(), o = V3();
+      for (let i = 0; i <= 120; i++){ cv.getPointAt(i / 120 % 1, c); for (let j = 0; j <= 12; j++){ const k = i * 13 + j; o.set(p.getX(k), p.getY(k), p.getZ(k)).sub(c);
+        const sy = Math.sign(o.y) * Math.abs(o.y / r) ** .5 * H / 2, f = T / 2 / r; p.setXYZ(k, c.x + o.x * f, c.y + sy, c.z + o.z * f); } }
+      g.computeVertexNormals(); return g; };
     const tie = new THREE.Group(); tie.name = 'curtain_ties'; B.add(tie); const tM = fab([.42, .37, .30], 3), loops = [], hangs = [], XC = -1.858, AX = .042, AZ = .118;
     for (const [zc, hz] of [[.76, .5], [3.34, 3.62]]){
       const H = [-1.975, hz], ang = [], keep = [];
       for (let k = 0; k < 64; k++){ const t = k / 64 * Math.PI * 2, x = XC + AX * Math.cos(t), z = zc + AZ * Math.sin(t); ang.push([t, x, z]); keep.push((x - H[0]) * Math.cos(t) / AX + (z - H[1]) * Math.sin(t) / AZ > 0); }
       const s0 = keep.findIndex((kp, k) => kp && !keep[(k + 63) % 64]), pts = [V3(H[0], TIE_Y + .004, H[1])];
       for (let k = 0; k < 64; k++){ const q = (s0 + k) % 64; if (!keep[q]) break; const [t, x, z] = ang[q]; pts.push(V3(x, TIE_Y + .006 * Math.sin(2 * t), z)); }
-      loops.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 96, .009, 8, true));
+      for (const q of pts.slice(1)){ const dx = q.x - XC, dz = q.z - zc, L = Math.hypot(dx, dz); q.x -= dx / L * .008; q.z -= dz / L * .008; } // the band's inner face 2.5 mm off its path (the cord's was 9): pulled in to sit on the stack
+      loops.push(tieBand(new THREE.CatmullRomCurve3(pts, true, 'centripetal')));
       const hp = [[0, 0, 0], [.003, -.1, .013], [.007, -.2, .007], [.008, -.225, 0], [.007, -.2, -.007], [.003, -.1, -.013]].map(([dx, dy, dz]) => V3(H[0] + dx, TIE_Y + dy, hz + dz));
       hangs.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hp, true, 'centripetal'), 48, .009, 8, true));
       at(mesh(new THREE.CylinderGeometry(.008, .008, .03, 10), brass, tie), -1.985, TIE_Y, hz).rotation.z = Math.PI / 2;
