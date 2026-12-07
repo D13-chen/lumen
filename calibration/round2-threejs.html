@@ -1722,9 +1722,12 @@ function wallTone(){ return '(1. + .04 * (.6 * sin(q.x * 1.7 + q.z * .9 + q.y * 
 function skirtTone(){ return '(.78 + .22 * smoothstep(0., .03, q.y))'; } // the board's foot, where it meets the floor
 function buildShellTrim(){
   const bm = r2Mat({ color: lin(ALB.base) }, { shell: SHELL }), om = r2Mat({ color: lin(ALB.outlet) }, { shell: SHELL }), o = { cast: false }; walkTone(bm, 'skirt', skirtTone());
+  // the front wall's skirting: the sun's PCSS lookups leaked along its top as a bright orange line (the same leak as the door, #56); its
+  // walk lookups are moved 40 cm into the room, where the window wall's shadow is solid. The other walls keep bm (the right wall has the sun patch)
+  const bmF = r2Mat({ color: lin(ALB.base) }, { shell: SHELL, box: [NO_BOX[0], [1e3, 1e3, 5.2]] }); walkTone(bmF, 'skirt', skirtTone());
   box([-2, 0, .015], [-1.985, .08, 5.585], bm, walkOnly, o);   // window wall
   box([1.985, 0, .015], [2, .08, 5.585], bm, walkOnly, o);     // right wall
-  if (DOOR_ON){ box([-2, 0, 5.585], [-.27, .08, 5.6], bm, walkOnly, o); box([.67, 0, 5.585], [2, .08, 5.6], bm, walkOnly, o); } else box([-2, 0, 5.585], [2, .08, 5.6], bm, walkOnly, o); // front wall, cut for the door (P1-4: casing x -.27...67)
+  if (DOOR_ON){ box([-2, 0, 5.585], [-.27, .08, 5.6], bmF, walkOnly, o); box([.67, 0, 5.585], [2, .08, 5.6], bmF, walkOnly, o); } else box([-2, 0, 5.585], [2, .08, 5.6], bmF, walkOnly, o); // front wall, cut for the door (P1-4: casing x -.27...67)
   box([1.994, .25, 3.1], [2, .36, 3.17], om, walkOnly, o);     // outlet, right wall
 }
 // M2b: the frame and mullions get depth toward the outside, and an inner sill (walk only, no shadows)
