@@ -1,0 +1,63 @@
+[crlf] lines 3207 bare LF 0
+[swallow] swallowed 0
+verdict PASS
+[probe] exit 0 in 11s
+state {"ready":true,"error":null}
+console []
+[shots] exit 0 in 17s
+error: None
+saved out/feel89b/grid.png
+saved out/feel89b/blinds.png
+saved out/feel89b/leaves.png
+saved out/feel89b/teal.png
+errors: []
+[parity-shot] exit 0 in 4s
+error: None
+saved out/feel89b/par.png
+errors: []
+parity diff px: 0
+[measure] exit 0 in 0s
+measure 9/9/9/8 ['| grid | 0.55 | 9/10 | L50 0.32 |', '| blinds | 0.48 | 9/10 | L50 0.31 |', '| leaves | 0.51 | 9/10 | L50 0.31 |', '| teal | 0.58 | 8/10 | L50 0.32; warm -6 |']
+[errs] exit 0 in 13s
+state {"ready":true,"error":null}
+[interact] exit 0 in 56s
+errors: []
+ALL PASS
+[grab] exit 0 in 73s
+errors: []
+ALL PASS
+[abbench] exit 0 in 151s
+7 A spawn 8/8.7/8.4 window 4.9
+round7 B spawn 8.1/8.8/8.5 window 5
+round8 A spawn 7.8/8.8/8.2 window 4.9
+round8 B spawn 7.8/8.5/8.5 window 5
+round9 A spawn 8/8.6/8.5 window 5
+round9 B spawn 8.1/9/8.5 window 5.1
+A median spawn 8.00/8.70/8.40 window 5.00
+B median spawn 8.10/8.70/8.50 window 5.10
+B-A spawn +0.10/+0.00/+0.10 window +0.10
+verdict noise (<= 0.3 ms)
+B spawn max median 8.70 > 8
+errors: []
+[mobbench] exit 0 in 28s
+round1 tier 512 canvas [487, 1053] assets 46 files 6,194,868 bytes (1k maps 0) spawn 7.3/7.2/7.2
+round2 tier 512 canvas [487, 1053] assets 46 files 6,194,868 bytes (1k maps 0) spawn 6.9/7.2/7.2
+round3 tier 512 canvas [487, 1053] assets 46 files 6,194,868 bytes (1k maps 0) spawn 6.9/7.2/7.2
+median spawn 6.90/7.20/7.20
+errors: []
+[walkbtn] exit 0 in 24s
+"disabled": true, "text": "家具載入中…"}, "ready_btn": {"disabled": false, "text": "走動模式"}, "walkOn": true, "hasEnv": true, "bedN": 3, "bedOk": true, "chairN": 2, "chairOk": true, "tableN": 1, "tableOk": true, "bed_px": 209011, "chair_px": 65252, "table_px": 43811, "pass": true}, "race_404": {"walkOn": true, "hasEnv": true, "bedN": 3, "bedOk": true, "chairN": 2, "chairOk": true, "tableN": 1, "tableOk": true, "bed_px": 209027, "chair_px": 65253, "table_px": 43753, "pass": true}, "errors": []}
+ALL PASS
+[budget] exit 0 in 0s
+son                                        1     151,865         0          0
+blender tote.json                                           1     132,225         0          0
+blender wardrobe.json                                       1     158,555         0          0
+desktop load: 52 files 10,732,382 bytes | phone load (512 maps): 4,181,680 bytes (39%)
+publish: 60 files (limit 255) 11,345,437 bytes = 10.82 MB (limit 64) | largest assets/blender/bed.json 1,307,436 bytes (limit 15 MB)
+verdict PASS
+[pubfiles] exit 0 in 33s
+files 59 bytes 11,037,157 | binary-model files [] | bad []
+verdict PASS
+total 410s
+VERDICT {"crlf": "pass", "swallow": "pass", "probe": "pass", "parity": "pass", "measure": "pass", "errs": "pass", "interact": "pass", "grab": "pass", "perf": "pass", "mobile": "pass", "walkbtn": "pass", "budget": "pass", "pubfiles": "pass"}
+ALL GATES PASS
