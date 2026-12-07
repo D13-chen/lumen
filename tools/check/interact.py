@@ -61,6 +61,8 @@ def run(pg, kind, res):
         else: pg.touchscreen.tap(x, y)
         wait_state(pg, k, 1); settle(pg); b = grab(pg); r["px_on"] = changed(a, b)
         Image.fromarray(np.concatenate([a, b], 1).astype(np.uint8)).save(f"{out}/{kind}-{k}.png")
+        sc2 = pg.evaluate(f"__r2.intScreen('{k}')"); moved = abs(sc2["x"] - sc["x"]) + abs(sc2["y"] - sc["y"]) > 2
+        x, y = sc2["x"], sc2["y"] + (0 if moved else 10)  # #85: the open drawer's front has moved out and its anchor with it; seen edge-on it is a thin strip, so press the anchor itself
         if kind == "mouse": pg.mouse.click(x, y)
         else: pg.touchscreen.tap(x, y)
         wait_state(pg, k, 0); settle(pg); c = grab(pg); r["px_back"] = changed(a, c)

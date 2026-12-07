@@ -1,7 +1,7 @@
 """#79 grab gate (2026-12-07): the walk mode's pick-up / set-down / throw system.
 
 Checks, on the desktop page (mouse) and a phone-sized touch page:
-- the full list of things (#81: 22, #83: 29), so a registration lost to a stray comment fails here;
+- the full list of things (#81: 22, #83: 29, #85: 36), so a registration lost to a stray comment fails here;
 - each thing set on the floor and back on its own spot (underside within 3 mm both times);
 - a big thing (the backpack) set against the front wall and the mug held with the walker's nose at that wall both stay inside it;
 - every thing starts where it was built (underside on its surface, within 3 mm);
@@ -21,8 +21,9 @@ url = sys.argv[2] if len(sys.argv) > 2 else "http://localhost:8772/round2-threej
 ROOM = [-1.95, .02, 1.98, 5.58]
 NAMES = ["phone", "mug", "key", "nsbook", "glasses", "clock", "ring", "glass", "bedbook", "saucer", "teacup", "plate", "slipperL", "slipperR",
          "backpack", "succulent", "budvase", "candle", "frame", "vase", "plant", "wbasket",
-         "pillow1", "pillow2", "bedthrow", "sweater", "chairthrow", "coat", "tote"]  # #83 cloth
-ROUND = ["teacup", "plate", "glass", "ring", "bedbook", "slipperL", "slipperR", "backpack", "succulent", "budvase", "candle", "frame", "vase", "plant", "wbasket", "saucer", "pillow1", "pillow2", "sweater", "bedthrow", "chairthrow", "coat", "tote"]
+         "pillow1", "pillow2", "bedthrow", "sweater", "chairthrow", "coat", "tote",  # #83 cloth
+         "notebook", "pencil", "tshirtA", "tshirtB", "tshirtC", "shirt", "towel"]  # #85 in drawers, in the laundry basket
+ROUND = ["teacup", "plate", "glass", "ring", "bedbook", "slipperL", "slipperR", "backpack", "succulent", "budvase", "candle", "frame", "vase", "plant", "wbasket", "saucer", "pillow1", "pillow2", "sweater", "bedthrow", "chairthrow", "coat", "tote", "shirt", "towel"]
 TOL = {"pillow1": .05, "pillow2": .02}  # built tilted (pillow1 leans 15 deg on the headboard) and 5 mm into the sheet; set back down they sit on it
 START = {"phone": .52, "mug": .52, "nsbook": .604, "clock": .52}
 PLACE = [("mug", [1.3, 0, 1.0], 0), ("phone", [1.63, .52, 2.11], .52), ("key", [1.45, 0, 1.25], 0), ("clock", [1.2, 0, .75], 0)]
@@ -51,6 +52,20 @@ with sync_playwright() as p:
         s0 = st(pg, n); t = ev(f"__r2.grab.placeAt('{n}', [1.3, 0, 1.2])"); idle(pg); s1 = st(pg, n)
         t2 = ev(f"__r2.grab.placeAt('{n}', [{s0['p'][0]}, {(s0['base'] + s0['top']) / 2}, {s0['p'][2]}])"); idle(pg); s2 = st(pg, n)  # aimed from its middle: a tilted pillow's lowest point is below the sheet
         rec(f"floor and back {n}", t is not None and t2 is not None and abs(s1["base"]) <= .003 and abs(s2["base"] - max(0, s0["base"])) <= TOL.get(n, .003), start=s0["base"], floor=s1["base"], back=s2["base"], moved=[round(a - b, 3) for a, b in zip(s2["p"], s0["p"])])
+    # #85 drawers: out, back in, and it slides with the drawer; a key set in the open drawer goes with it too; the laundry basket takes a key
+    ev("__r2.set({ints:{drawer:1}})"); s0 = st(pg, "notebook")
+    ev("__r2.grab.placeAt('notebook', [1.3, 0, 1.2])"); idle(pg); s1 = st(pg, "notebook")
+    ev(f"__r2.grab.placeAt('notebook', [{s0['p'][0]}, {(s0['base'] + s0['top']) / 2}, {s0['p'][2]}])"); idle(pg); s2 = st(pg, "notebook")
+    ev("__r2.set({ints:{drawer:0}})"); s3 = st(pg, "notebook")
+    rec("notebook out of the drawer and back in", s0["inside"] and not s1["inside"] and abs(s1["base"]) <= .003 and s2["inside"] and abs(s2["base"] - s0["base"]) <= .003 and abs(s3["p"][0] - s2["p"][0] - .22) < .005,
+        start=s0["p"], floor=s1["base"], back=s2["p"], closed=s3["p"])
+    ev("__r2.set({ints:{drawer:1}})"); k0 = st(pg, "key")
+    ev(f"__r2.grab.placeAt('key', [{s0['p'][0] + .06}, .4, {s0['p'][2] - .05}])"); idle(pg); k1 = st(pg, "key"); ev("__r2.set({ints:{drawer:0}})"); k2 = st(pg, "key")
+    rec("key set in the open drawer slides with it", k1["inside"] and .33 < k1["base"] < .4 and abs(k2["p"][0] - k1["p"][0] - .22) < .005, open=k1["p"], closed=k2["p"])
+    ev("__r2.set({ints:{drawer:1}})"); ev(f"__r2.grab.placeAt('key', [{k0['p'][0]}, {k0['base']}, {k0['p'][2]}])"); idle(pg); ev("__r2.set({ints:{drawer:0}})")
+    ev("__r2.grab.placeAt('key', [-.45, .5, 5.3])"); idle(pg); s = st(pg, "key")
+    rec("key dropped into the laundry basket", .25 < s["base"] < .42 and math.hypot(s["p"][0] + .45, s["p"][2] - 5.3) < .17, p=s["p"], base=s["base"])
+    ev(f"__r2.grab.placeAt('key', [{k0['p'][0]}, {k0['base']}, {k0['p'][2]}])"); idle(pg)
     t = ev("__r2.grab.placeAt('backpack', [1.6, 0, 5.57])"); idle(pg); s = st(pg, "backpack")
     rec("backpack against the wall stays out of it", t is not None and s["bb"][3] <= 5.6 + .005 and abs(s["base"]) <= .003, bb=s["bb"], base=s["base"])
     ev("__r2.walkPose(" + json.dumps({"p": [.3, 1.45, 5.5], "yaw": math.pi, "pitch": -.2}) + ")"); ev("__r2.grab.pick('mug')"); idle(pg); s = st(pg, "mug")
@@ -84,6 +99,9 @@ with sync_playwright() as p:
     # leaving walk mode with something in hand puts it back
     r0 = st(pg, "glasses"); ev("__r2.grab.pick('glasses')"); idle(pg); pg.click("#walkExit"); pg.wait_for_timeout(200); r1 = st(pg, "glasses")
     rec("exit puts the held thing back", not r1["held"] and max(abs(a - b) for a, b in zip(r0["p"], r1["p"])) < 1e-3, before=r0["p"], after=r1["p"])
+    pg.click("#walkBtn"); pg.wait_for_function("__r2.walkState().on"); ev("__r2.set({ints:{drawer:1}})"); r0 = st(pg, "pencil")
+    ev("__r2.grab.pick('pencil')"); idle(pg); pg.click("#walkExit"); pg.wait_for_timeout(200); r1 = st(pg, "pencil")
+    rec("exit puts a thing from the drawer back in it", r1["inside"] and not r1["held"] and max(abs(a - b) for a, b in zip(r0["p"], r1["p"])) < 1e-3, before=r0["p"], after=r1["p"])
     # ---- touch page
     ctx = br.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True, device_scale_factor=2)
     tp = ctx.new_page(); setup(tp, tp.tap); ev = tp.evaluate
