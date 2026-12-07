@@ -96,6 +96,26 @@ with sync_playwright() as p:
     ev("__r2.walkPose(" + json.dumps(pose([.9, 1.45, 1.9], [1.3, 0, 1.0])) + ")"); pg.wait_for_timeout(300)
     pg.mouse.click(640, 400); idle(pg); s = st(pg, "mug")
     rec("mouse click sets it on the floor", not s["held"] and abs(s["base"]) <= .003, p=s["p"], base=s["base"])
+    # #87 sit on the bed and in the armchair (real clicks); a move key stands you up where you were; the room door is locked and springs back
+    def wf(pg, expr, ms=5000):
+        try: pg.wait_for_function(expr, timeout=ms); return True
+        except Exception: return False
+    for k, cam, eye in [("sitbed", pose([.8, 1.45, 4.75], [.8, .45, 4.0]), 1.12), ("sitchair", pose([-.7, 1.45, 3.6], [-1.4, .45, 3.89]), 1.1)]:
+        ev("__r2.walkPose(" + json.dumps(cam) + ")"); pg.wait_for_timeout(300); w0 = ev("__r2.walkState()")
+        sc = ev(f"__r2.intScreen('{k}')"); pg.mouse.click(sc["x"], sc["y"] + 6)
+        ok1 = wf(pg, f"__r2.intState()['{k}'].s === 1"); w1 = ev("__r2.walkState()")
+        pg.keyboard.down("KeyW"); pg.wait_for_timeout(100); pg.keyboard.up("KeyW")
+        ok2 = wf(pg, f"__r2.intState()['{k}'].s === 0"); pg.wait_for_timeout(100); w2 = ev("__r2.walkState()")
+        rec(f"sit {k}, a move key stands you up", ok1 and ok2 and "坐" in sc["hint"] and abs(w1["p"][1] - eye) < .005 and max(abs(a - b) for a, b in zip(w0["p"], w2["p"])) < 1e-3,
+            hint=sc["hint"], seated=w1["p"], before=w0["p"], after=w2["p"])
+    ev("__r2.walkPose(" + json.dumps(pose([.4, 1.45, 4.7], [.475, 1.0, 5.52])) + ")"); pg.wait_for_timeout(300)
+    sc = ev("__r2.intScreen('roomdoor')"); pg.mouse.click(sc["x"], sc["y"] + 6)
+    ok1 = wf(pg, "__r2.intState().roomdoor.to === 1 || document.getElementById('hint').textContent.includes('鎖')", 1500)
+    ok2 = wf(pg, "document.getElementById('hint').textContent.includes('鎖')", 3000); ok3 = wf(pg, "__r2.intState().roomdoor.s === 0", 3000)
+    rec("the room door is locked: the lever springs back", ok1 and ok2 and ok3 and "門把" in sc["hint"], hint=sc["hint"], state=ev("__r2.intState().roomdoor"))
+    # sitting, then leaving walk mode: the next visit starts standing
+    ev("__r2.set({ints:{sitbed:1}})"); pg.click("#walkExit"); pg.wait_for_timeout(200); pg.click("#walkBtn"); pg.wait_for_function("__r2.walkState().on"); w = ev("__r2.walkState()")
+    rec("exit while seated: back standing", ev("__r2.intState().sitbed.s") == 0 and abs(w["p"][1] - 1.45) < .005, p=w["p"])
     # leaving walk mode with something in hand puts it back
     r0 = st(pg, "glasses"); ev("__r2.grab.pick('glasses')"); idle(pg); pg.click("#walkExit"); pg.wait_for_timeout(200); r1 = st(pg, "glasses")
     rec("exit puts the held thing back", not r1["held"] and max(abs(a - b) for a, b in zip(r0["p"], r1["p"])) < 1e-3, before=r0["p"], after=r1["p"])
