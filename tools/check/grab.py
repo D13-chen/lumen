@@ -113,6 +113,23 @@ with sync_playwright() as p:
     ok1 = wf(pg, "__r2.intState().roomdoor.to === 1 || document.getElementById('hint').textContent.includes('鎖')", 1500)
     ok2 = wf(pg, "document.getElementById('hint').textContent.includes('鎖')", 3000); ok3 = wf(pg, "__r2.intState().roomdoor.s === 0", 3000)
     rec("the room door is locked: the lever springs back", ok1 and ok2 and ok3 and "門把" in sc["hint"], hint=sc["hint"], state=ev("__r2.intState().roomdoor"))
+    # #89 how things move (sampled every frame after a real click): the drawer reaches its stop, knocks back 2-5 %, settles at 1;
+    # the wardrobe door rises without a dip and is past 55 % at 40 % of the time (fast start, slow stop)
+    for k, cam in [("drawer", pose([.95, 1.45, 1.6], [1.53, .39, 2.275])), ("door", pose([-.55, 1.45, 3.5], [-1.05, 1.1, 5.0]))]:
+        ev("__r2.walkPose(" + json.dumps(cam) + ")"); pg.wait_for_timeout(300); sc = ev(f"__r2.intScreen('{k}')")
+        ev(f"window._smp = []; (function f(){{ _smp.push(__r2.intState()['{k}'].e); if (_smp.length < 110) requestAnimationFrame(f); }})()")
+        pg.mouse.click(sc["x"], sc["y"] + 10); pg.wait_for_timeout(2200); e = ev("_smp"); e = e[next(i for i, v in enumerate(e) if v > 0) - 1:]
+        if k == "drawer":
+            pk = next(i for i, v in enumerate(e) if v >= .995) if max(e) >= .995 else None; dip = 1 - min(e[pk:]) if pk is not None else 0
+            rec("drawer knocks on its stop", pk is not None and .02 <= dip <= .05 and e[-1] == 1 and all(b >= a for a, b in zip(e[:pk], e[1:pk + 1])), dip=round(dip, 3), frames=len(e))
+        else:
+            n = next(i for i, v in enumerate(e) if v == 1)
+            rec("wardrobe door slows to a stop", all(b >= a for a, b in zip(e, e[1:])) and e[int(n * .4)] > .55, at40=e[int(n * .4)], frames=n)
+        ev(f"__r2.set({{ints:{{{k}:0}}}})")
+    # #89 the faint rim is on what the hint names, and gone in hand
+    m = st(pg, "mug")["p"]; ev("__r2.walkPose(" + json.dumps(pose([m[0] - .5, 1.45, m[2] - .5], [m[0], m[1] + .05, m[2]])) + ")"); pg.wait_for_timeout(300); h0 = ev("__r2.hl()")
+    ev("__r2.grab.pick('mug')"); idle(pg); h1 = ev("__r2.hl()"); ev(f"__r2.grab.placeAt('mug', {json.dumps(m)})"); idle(pg)
+    rec("rim on what the hint names, none in hand", h0["obj"] == "mug" and h0["ov"] > 0 and h1["obj"] is None and h1["ov"] == 0, aimed=h0, held=h1)
     # sitting, then leaving walk mode: the next visit starts standing
     ev("__r2.set({ints:{sitbed:1}})"); pg.click("#walkExit"); pg.wait_for_timeout(200); pg.click("#walkBtn"); pg.wait_for_function("__r2.walkState().on"); w = ev("__r2.walkState()")
     rec("exit while seated: back standing", ev("__r2.intState().sitbed.s") == 0 and abs(w["p"][1] - 1.45) < .005, p=w["p"])
@@ -133,6 +150,11 @@ with sync_playwright() as p:
     tp.tap("#toss"); tp.wait_for_timeout(100); idle(tp); s = st(tp, "phone")
     vis = ev("getComputedStyle(document.getElementById('toss')).display")
     rec("the button throws it into the room", not s["held"] and in_room(s) and vis == "none", p=s["p"], base=s["base"])
+    # #89 the action button does what the hint says: pick up what is aimed at, then set it down at the centre
+    m = st(tp, "mug")["p"]; ev("__r2.walkPose(" + json.dumps(pose([m[0] - .5, 1.45, m[2] - .5], [m[0], m[1] + .05, m[2]])) + ")"); tp.wait_for_timeout(300)
+    a0 = ev("__r2.hl()")["act"]; tp.tap("#act"); idle(tp); s1 = st(tp, "mug"); a1 = ev("__r2.hl()")["act"]
+    ev("__r2.walkPose(" + json.dumps(pose([.9, 1.45, 1.9], [1.3, 0, 1.0])) + ")"); tp.wait_for_timeout(300); tp.tap("#act"); idle(tp); s2 = st(tp, "mug")
+    rec("action button: pick up, then set down", a0 == "拿起" and s1["held"] and a1 == "放下" and not s2["held"] and abs(s2["base"]) <= .003, before=a0, holding=a1, base=s2["base"])
     br.close()
 json.dump(res, open(f"{out}/result.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("errors:", errs or "[]")

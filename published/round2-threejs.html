@@ -36,7 +36,8 @@ body.walking{overflow:hidden}
 #stage.walk #hint{display:block;position:absolute;transform:translateX(-50%);padding:3px 10px;border-radius:12px;background:rgba(20,16,12,.5);color:rgba(255,245,230,.85);font-size:12px;letter-spacing:.04em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
 #stage.walk #hint.on{opacity:1}
 #stage.walk canvas.hot{cursor:pointer}
-#toss,#dot{display:none}
+#toss,#dot,#act{display:none}
+#stage.walk.touch #act.on{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:84px;font:inherit;font-size:14px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.3);border-radius:10px;padding:10px 18px;cursor:pointer;touch-action:manipulation}
 #stage.walk.holding #toss{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:28px;font:inherit;font-size:14px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.3);border-radius:10px;padding:10px 18px;cursor:pointer;touch-action:manipulation}
 #stage.walk #dot{display:block;position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:rgba(255,245,230,.55);box-shadow:0 0 2px rgba(0,0,0,.6);pointer-events:none}
 #stage.walk.touch #dot{display:none}
@@ -48,7 +49,7 @@ body.walking{overflow:hidden}
 <main>
   <h1>第二輪・three.js 小範例</h1>
   <p class="sub" id="sub">夕陽從左側窗戶斜射進房間。切換光的形狀，看牆上的光影怎麼變。</p>
-  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><div id="fade"></div></div>
+  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><button id="act"></button><div id="fade"></div></div>
   <div class="controls">
     <div class="row"><span class="lab">光的形狀</span>
       <div class="seg" data-k="mode"><button data-v="grid">窗格</button><button data-v="blinds">百葉窗</button><button data-v="leaves">樹葉</button></div></div>
@@ -648,7 +649,8 @@ const ease = t => t * t * (3 - 2 * t);
 const _hv1 = new THREE.Vector3(), _hv2 = new THREE.Vector3();
 function bedSolids(){ return BED.g.visible && BED.built ? SOLID.concat(BED.solid) : SOLID; }
 function addInt(name, anchor, hit, labels, apply){
-  const it = { name, anchor: V3(...anchor), hit, labels, apply, s: 0, to: 0 };
+  const it = { name, anchor: V3(...anchor), hit, labels, apply, s: 0, to: 0, e: 0 };
+  const c = { drawer: 'drawer', wdrawer: 'drawer', door: 'door', sideboard: 'door' }[name]; if (c){ it.T = CURVE[c][0]; it.curve = CURVE[c][1]; }
   BED.ints[name] = it; for (const m of hit) m.userData.int = it; BED.prox.push(...hit); apply(0); return it;
 }
 // #87: sit on the bed or the armchair: state 0..1 moves the eye from where you stood to the seat (turning you to face out on the way down);
@@ -668,7 +670,7 @@ function intStep(dt){
   let mv = false;
   for (const it of Object.values(BED.ints)){
     if (it.s === it.to) continue;
-    const T = it.sit ? .7 : .45; it.s = it.to > it.s ? Math.min(it.to, it.s + dt / T) : Math.max(it.to, it.s - dt / T); it.apply(ease(it.s)); mv = true;
+    const T = it.T || (it.sit ? .7 : .45); it.s = it.to > it.s ? Math.min(it.to, it.s + dt / T) : Math.max(it.to, it.s - dt / T); it.apply(it.e = it.curve ? it.curve(it.s, it.to) : ease(it.s)); mv = true;
     if (it.auto && it.s === 1){ it.to = 0; GRAB.msg = it.auto; GRAB.msgT = performance.now() + 1800; } // #87 a press that springs back (the locked door)
   }
   return mv;
@@ -1787,25 +1789,47 @@ function pickInt(cx, cy){
   _ray.setFromCamera(_ndc, wcam); _ray.far = 2.6;
   const h = _ray.intersectObjects(BED.prox, false)[0]; return h ? h.object.userData.int : null;
 }
-function toggleInt(it){ it.to = it.to > .5 ? 0 : 1; dirty = true; }
+function toggleInt(it){ // #89 reversed halfway: pick the state on the other curve that shows the same pose, so nothing jumps
+  const e0 = it.e; it.to = it.to > .5 ? 0 : 1; dirty = true;
+  if (it.curve && it.s > 0 && it.s < 1){ let bs = it.s, bd = 9; for (let i = 0; i <= 200; i++){ const d = Math.abs(it.curve(i / 200, it.to) - e0); if (d < bd){ bd = d; bs = i / 200; } } it.s = bs; }
+}
+// #89 how things move: a drawer runs out fast and knocks against its stop (a 3.5% bounce back), a door swings off quickly and slows to a stop
+const CURVE = {
+  drawer: [.55, (s, to) => { const u = to ? s : 1 - s, f = u < .78 ? 1 - (1 - u / .78) ** 3 : 1 - .035 * Math.sin(Math.PI * (u - .78) / .22); return to ? f : 1 - f; }],
+  door: [.9, (s, to) => { const u = to ? s : 1 - s, f = 1 - (1 - u) ** 4 * (1 + 4 * u); return to ? f : 1 - f; }],
+};
 // proximity hint: the interactive object (or a thing you can pick up) nearest the view centre, within 2.4 m and ~26 degrees, gets a small label
 // under it; while something is in hand the label sits at the bottom centre and says how to set it down
 let hintKey = '';
+const RIM = new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Color(1, .85, .65).multiplyScalar(.011) } }, transparent: true, depthWrite: false, // added light (the scene target is linear, ~.03 is white)
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  vertexShader: 'varying vec3 vN, vV; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+  fragmentShader: 'uniform vec3 uC; varying vec3 vN, vV; void main(){ float f = 1. - abs(dot(normalize(vN), normalize(vV))); gl_FragColor = vec4(uC * (.08 + f * f * f * 1.2), 1.); }' });
+const HL = { obj: null, ov: [] }; // #89 the thing the hint is on (a grab item or an int) and its overlays
+function hlSet(obj){
+  if (obj === HL.obj) return; HL.obj = obj; dirty = true;
+  for (const o of HL.ov) o.parent && o.parent.remove(o); HL.ov.length = 0; if (!obj) return;
+  const ms = obj.meshes || [...obj.hit.filter(m => m.visible), ...(obj.glow || [])];
+  for (const m of ms){ if (!m.isMesh || !m.geometry.attributes.normal) continue; const o = new THREE.Mesh(m.geometry, RIM); o.raycast = () => {}; o.userData.rim = true; o.renderOrder = 5; m.add(o); HL.ov.push(o); }
+}
 function updHint(){
-  const el = document.getElementById('hint'); let best = null, ba = .45, txt = '';
+  const el = document.getElementById('hint'); let best = null, ba = .45, txt = '', bo = null;
   const on = WALK.on && WALK.ui && BED.built && BED.g.visible, touch = stage.classList.contains('touch'), tap = touch ? '輕點' : '點一下';
   const sr = stage.getBoundingClientRect(); let x = sr.width / 2, y = sr.height - 64;
   if (on && GRAB.msg && performance.now() < GRAB.msgT) txt = GRAB.msg;
   else if (on && GRAB.held) txt = GRAB.inspect ? `拖曳轉動　${tap}它收回` : `${tap}桌面或地板放下　${tap}它轉著看` + (touch ? '' : '　Q 丟出去');
   else if (on){
     wcam.getWorldDirection(_hv1);
-    const cand = (p, label) => { _hv2.copy(p).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) return; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = p; txt = label; } };
+    const cand = (p, label, obj) => { _hv2.copy(p).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) return; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = p; txt = label; bo = obj; } };
     const sb = BED.ints.sitbed; if (sb && !sb.s) sb.anchor.set(clamp(WALK.p.x, .15, 1.45), .55, WALK.p.z > 3.4 ? 4.2 : 2.6); // #87 the bed's edge in front of you
-    for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0]);
-    for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label);
+    for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0], it);
+    for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label, it);
     if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; _hv2.copy(best).project(wcam); const r = canvas.getBoundingClientRect();
       x = (_hv2.x + 1) / 2 * r.width + r.left - sr.left; y = (1 - _hv2.y) / 2 * r.height + r.top - sr.top + 16; }
   }
+  hlSet(on && !GRAB.held ? bo : null); HL.verb = GRAB.held ? '放下' : bo ? (bo.meshes ? '拿起' : bo.labels[bo.to > .5 ? 1 : 0]) : ''; // #89 rim + the touch action button
+  const ak = on && HL.verb && !GRAB.inspect ? HL.verb : ''; if (ak !== HL.ak){ HL.ak = ak; const ab = document.getElementById('act'); if (ak) ab.textContent = ak; ab.classList.toggle('on', !!ak); } // DOM only on a change
   if (!txt){ if (hintKey){ el.classList.remove('on'); hintKey = ''; } return; }
   const k = txt + (x | 0) + ',' + (y | 0);
   if (k === hintKey) return; hintKey = k;
@@ -2990,7 +3014,7 @@ function dip(ms){ // cover the canvas, then fade the cover away: the furniture c
 function exitWalk(){
   if (!WALK.on) return;
   WALK.on = false; WALK.keys.clear(); WALK.tap.clear(); WALK.look = null; joyEnd();
-  grabReset(); for (const it of Object.values(BED.ints)) if (it.sit){ it.s = it.to = 0; it.from = null; } stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
+  grabReset(); hlSet(null); HL.ak = ''; document.getElementById('act').classList.remove('on'); for (const it of Object.values(BED.ints)) if (it.sit){ it.s = it.to = 0; it.from = null; } stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.setSize(W, H, false); if (dust.u) dust.u.uSize.value = DUST_SIZE; dirty = true; if (WALK.ui){ WALK.ui = false; dip(350); }
 }
@@ -3030,6 +3054,9 @@ canvas.addEventListener('pointermove', e => {
 const endLook = e => { if (WALK.look && WALK.look.id === e.pointerId) WALK.look = null; };
 canvas.addEventListener('pointerup', e => { const L = WALK.look; if (L && L.id === e.pointerId && !L.far && !grabTap(e.clientX, e.clientY)){ const it = pickInt(e.clientX, e.clientY); if (it) toggleInt(it); } endLook(e); });
 document.getElementById('toss').addEventListener('click', () => { grabThrow(); });
+document.getElementById('act').addEventListener('click', () => { // #89
+  if (GRAB.held){ const r = canvas.getBoundingClientRect(); grabPlaceRay(r.left + r.width / 2, r.top + r.height / 2); return; }
+  const o = HL.obj; if (!o) return; if (o.meshes) grabPick(o); else toggleInt(o); });
 canvas.addEventListener('pointercancel', endLook);
 function joyMove(e){
   const r = joyEl.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
@@ -3115,7 +3142,7 @@ window.__r2 = {
     if ('glass' in o && OUTS.comp) OUTS.comp.uGlass.value = o.glass;
     if ('walk' in o){ if (o.walk) enterWalk(false); else exitWalk(); }
     if ('bed' in o){ BED.g.visible = !!o.bed; canvas.classList.remove('hot'); } // false: the room before the bedroom (survey 'before' shots)
-    if ('ints' in o && BED.built) for (const [k, v] of Object.entries(o.ints)){ const it = BED.ints[k]; it.s = it.to = v; it.apply(ease(v)); } // jump states, e.g. {lamp: 1}
+    if ('ints' in o && BED.built) for (const [k, v] of Object.entries(o.ints)){ const it = BED.ints[k]; it.s = it.to = v; it.apply(it.e = ease(v)); } // jump states, e.g. {lamp: 1}
     if ('cam' in o) walkCam(o.cam); // free camera {p:[x,y,z], look:[x,y,z]} (enters walk rendering, no collision)
     syncUI(); dirty = true;
     return new Promise(r => waiters.push(() => requestAnimationFrame(() => r(true))));
@@ -3132,7 +3159,8 @@ window.__r2 = {
   },
   walkState(){ return { on: WALK.on, p: WALK.p.toArray().map(v => +v.toFixed(3)), yaw: +WALK.yaw.toFixed(4), pitch: +WALK.pitch.toFixed(4), w: WALK.w, h: WALK.h }; },
   walkPose(o){ if (!WALK.on) enterWalk(false); const q = o || SPAWN; WALK.p.set(...q.p); WALK.yaw = q.yaw; WALK.pitch = q.pitch; collide(WALK.p); dirty = true; },
-  intState(){ return Object.fromEntries(Object.entries(BED.ints).map(([k, it]) => [k, { s: +it.s.toFixed(3), to: it.to }])); },
+  hl(){ return { obj: HL.obj ? HL.obj.name : null, ov: HL.ov.length, act: document.getElementById('act').classList.contains('on') ? document.getElementById('act').textContent : '' }; }, // #89
+  intState(){ return Object.fromEntries(Object.entries(BED.ints).map(([k, it]) => [k, { s: +it.s.toFixed(3), to: it.to, e: +it.e.toFixed(4) }])); },
   // where an interactive object's anchor is on the page (client px), for real mouse / touch tests
   intScreen(k){ const it = BED.ints[k]; _hv2.copy(it.anchor).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; },
   // #79 grab: names, pick up, set down on the surface under a point, throw, where a thing is (its underside, top and state), on-screen point
