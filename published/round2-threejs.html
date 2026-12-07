@@ -792,7 +792,7 @@ function buildBedroom(){
     if (q.transparent){ m.transparent = true; m.opacity = q.opacity; m.depthWrite = false; m.side = THREE.FrontSide; o.castShadow = false; } // glTF BLEND glass (clock face, frame glass): keep it see-through
     m.userData.ph = { model: name, mat: q.name, map: q.map && q.map.colorSpace, rough: q.roughnessMap && q.roughnessMap.colorSpace, nor: q.normalMap && q.normalMap.colorSpace,
       metalWas: q.metalness, metalMapWas: !!q.metalnessMap, vcol: !!o.geometry.attributes.color };
-    if (PAL && q.name === 'modern_arm_chair_01_pillow') m = pfab([.21, .19, .16], 9); // #28 ?pal: the cushions' map averages linear .006 (blacker than
+    if (PAL && q.name === 'modern_arm_chair_01_pillow'){ m = pfab([.21, .19, .16], 9); m.normalMap = q.normalMap; m.normalScale.set(1.6, -1.6); q.normalMap = null; m.needsUpdate = true; } // #28 ?pal: the cushions' map averages linear .006 (blacker than
     // velvet: a hole in the dark reading corner) and brightened it showed stains; charcoal (.05) still read as a hole in this corner, so the room's woven fabric in a warm grey wool
     if (name === 'side_table_01') wear(m); if (PBR.env) m.envMap = PBR.env; m.userData.aoSkip.set(...sk); o.material = m; o.receiveShadow = true; o.castShadow = !m.transparent; q.dispose(); (PBR.ph[name] = PBR.ph[name] || []).push(o); });
   PBR.calWood = r2Pbr({ color: lin(ALB.walnut), roughness: .8, metalness: 0, side: THREE.DoubleSide }); // audit only: a model painted with the hand-made walnut's albedo
@@ -1140,7 +1140,27 @@ function buildBedroom(){
   // round 3: Poly Haven modern_arm_chair_01 (CC0, 1k, 8916 tris). The file is 0.82 x 1.023 x 0.987 m (w x h x d) with the seat cushion
   // at .565 and the arms at .68-.74; scaled x .78 -> seat .44, overall .80, arms .53-.58, .64 wide, .77 deep. Front is +z, turned to +x.
   // Arms (scaled, here): wooden rest 6.6 cm wide at |z| .254-.32, top .53 at x -.19 rising to .58 at x +.23; seat top .44 for |z| < .22
-  { const cm = new THREE.Group(); cm.rotation.y = Math.PI / 2; cm.scale.setScalar(.78); ch.add(cm); phModel('modern_arm_chair_01', sc => { phMesh(sc, chSk, 'modern_arm_chair_01'); cm.add(sc); }); }
+  { const cm = new THREE.Group(); cm.rotation.y = Math.PI / 2; cm.scale.setScalar(.78); ch.add(cm); phModel('modern_arm_chair_01', sc => { phMesh(sc, chSk, 'modern_arm_chair_01'); sc.traverse(o => o.isMesh && o.geometry.attributes.position.count === 1967 && chairPuff(o)); cm.add(sc); });
+    // audit 2026-12-07: the cushions read as flat grey slabs. The file's cushions are two blocks (seat = vertices 0-1007, back = the rest, in that
+    // order) with a near-flat face; each big face is inflated like a filled cushion, most in the middle, nothing at the welt, and its normals
+    // tilted by the same slope (analytic, so the UV-seam duplicates keep matching normals). Axes from a PCA of each block (model space).
+    function chairPuff(o){ const g = o.geometry, p = g.attributes.position, nr = g.attributes.normal, P = V3(), N = V3(), d = V3(), pipes = [], col = new Float32Array(p.count * 3).fill(1);
+      // [first, end, centre, face axis, half width, half height, puff, sag]: the seat sags where it is sat on (a soft dish, a little forward)
+      for (const [i0, i1, c, w, U, V, A, S] of [[0, 1008, [.004, .463, .024], [0, 1, 0], .36, .38, .014, .016], [1008, p.count, [-.007, .751, -.382], [.015, -.422, -.907], .36, .31, .028, 0]]){
+        const C = V3(...c), W = V3(...w).normalize(), Eu = V3(1, 0, 0), Ev = V3().crossVectors(W, Eu).normalize(), ring = Array.from({ length: 72 }, () => [V3(), 0]);
+        const h = (u, v, sg) => { const fu = Math.max(0, 1 - u * u), fv = Math.max(0, 1 - v * v); return A * fu ** 1.5 * fv ** 1.5 - (sg > 0 ? S * Math.exp(-((u / .55) ** 2) - ((v - .15) / .5) ** 2) * fu * fv : 0); };
+        for (let i = i0; i < i1; i++){ P.set(p.getX(i), p.getY(i), p.getZ(i)); N.set(nr.getX(i), nr.getY(i), nr.getZ(i)); const s = N.dot(W), sg = Math.sign(s);
+          d.subVectors(P, C); const u = clamp(d.dot(Eu) / U, -1, 1), v = clamp(d.dot(Ev) / V, -1, 1);
+          if (Math.abs(s) > .35 && Math.abs(s) < .8 && s * (i0 ? -1 : 1) > 0){ const r = ring[Math.floor((Math.atan2(v, u) / Math.PI / 2 + .5) * 72) % 72]; r[0].add(P); r[1]++; } // the welt: the face's edge ring
+          { const fe = Math.min(1, 6 * Math.min(1 - Math.abs(u), 1 - Math.abs(v))), cc = .8 + .2 * fe * Math.min(1, Math.abs(s) * 1.4); col.fill(cc, i * 3, i * 3 + 3); } // the welt's own shade: object occlusion, not a light
+          if (Math.abs(s) < .5) continue; const k = Math.min(1, (Math.abs(s) - .5) / .3), e = .01;
+          P.addScaledVector(W, sg * k * h(u, v, sg)); p.setXYZ(i, P.x, P.y, P.z);
+          const du = k * (h(u + e, v, sg) - h(u - e, v, sg)) / (2 * e * U), dv = k * (h(u, v + e, sg) - h(u, v - e, sg)) / (2 * e * V); // slope of the bulge
+          N.addScaledVector(Eu, -du).addScaledVector(Ev, -dv).normalize(); nr.setXYZ(i, N.x, N.y, N.z); }
+        const pr = ring.filter(r => r[1]).map(r => r[0].multiplyScalar(1 / r[1])), pts = pr.map((q, j) => V3().add(pr[(j + pr.length - 1) % pr.length]).add(q).add(q).add(pr[(j + 1) % pr.length]).multiplyScalar(.25));
+        if (pts.length > 24) pipes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 220, .0045, 6, true)); }
+      p.needsUpdate = nr.needsUpdate = true; g.computeBoundingSphere(); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); o.material.vertexColors = true; o.material.needsUpdate = true;
+      for (const t of pipes){ t.setAttribute('color', new THREE.BufferAttribute(new Float32Array(t.attributes.position.count * 3).fill(.66), 3)); const m = new THREE.Mesh(t, o.material); m.castShadow = false; m.receiveShadow = true; o.parent.add(m); } } }
   // round 3 (item 4): the throw over the room-side arm is cloth-simulated in Blender on this chair (tools/blender/chairthrow.py -> assets/blender/chair_throw.glb,
   // chair-local, 9 mm thick, inner edge tucked by the seat, 7072 tris); it replaces the hand-made sheet that floated up to 2-3 cm off the arm
   PBR.models.push(new Promise((res, rej) => PBR.gltf.load('assets/blender/chair_throw.json', g => {
