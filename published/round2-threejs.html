@@ -734,14 +734,17 @@ function loftGeo(rings){
 }
 // a garment hanging from its collar: local origin at the collar top, width along x, depth along z, hanging to -L. Shoulders slope
 // from the neck out to full width over `sh`, then the body flares to the hem; folds ripple in z and grow toward an uneven hem
-function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds = 4, seed = 1, N = 40, rows = 30, open = 0, drag = 0 }){
+function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds = 4, seed = 1, N = 40, rows = 30, open = 0, drag = 0, hang = 0 }){
+  // hang (audit 2026-12-07, after 4 failed cloth runs in tools/blender/coat.py): an empty coat on a hook is not a round column. Its
+  // shoulders fall in and down from the loop, and below them the front and back panels hang close together (the body flattens toward the hem)
+  const sq = yy => 1 - .32 * hang * Math.exp(-(((yy - .2) / .13) ** 2)), fl = yy => 1 - .42 * hang * Math.min(1, Math.max(0, (yy - .12) / .45));
   const rnd = mulberry32(seed), ph = [rnd() * 6.3, rnd() * 6.3, rnd() * 6.3], rings = [];
   for (let r = 0; r <= rows; r++){
-    const t = r / rows, yy = t * L, hw = yy < sh ? neck + (w - neck) * Math.sin(Math.PI / 2 * yy / sh) : w * (1 + flare * (yy - sh) / (L - sh));
-    const hd = d * (.55 + .45 * Math.min(1, yy / sh)), k = t ** 1.4, ring = [];
+    const t = r / rows, yy = t * L, hw = (yy < sh ? neck + (w - neck) * Math.sin(Math.PI / 2 * yy / sh) : w * (1 + flare * (yy - sh) / (L - sh))) * sq(yy);
+    const hd = d * (.55 + .45 * Math.min(1, yy / sh)) * fl(yy), k = t ** 1.4, ring = [];
     for (let i = 0; i < N; i++){
       const a = i / N * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), x = hw * Math.sign(ca) * Math.abs(ca) ** .5;
-      let z = hd * Math.sign(sa) * Math.abs(sa) ** .5, y = -yy;
+      let z = hd * Math.sign(sa) * Math.abs(sa) ** .5, y = -yy - (yy < .3 ? .045 * hang * (Math.abs(ca) ** 1.5) * Math.sin(Math.PI * Math.min(1, yy / .3)) : 0); // the shoulders' outer ends sag
       const xn = x / Math.max(hw, 1e-4);
       // #58: the folds keep off the front's middle (the button stand) and, up to the lapels' foot, off the lapels, or they swallowed them
       const fm = sa > 0 ? (yy < .34 ? Math.min(1, Math.max(0, (Math.abs(x) - .06) / .08)) : 1 - Math.exp(-((x / .04) ** 2))) : 1;
@@ -755,7 +758,8 @@ function garmentGeo({ L, w, d, flare = .1, sh = .1, neck = .04, amp = .01, folds
     rings.push(ring);
   }
   const g = loftGeo(rings);
-  g.userData.front = yy => d * (.55 + .45 * Math.min(1, yy / sh)); // z of the front at x = 0 (#58: the folds are masked to 0 there)
+  g.userData.front = yy => d * (.55 + .45 * Math.min(1, yy / sh)) * fl(yy); // z of the front at x = 0 (#58: the folds are masked to 0 there)
+  g.userData.sq = sq; g.userData.halfW = yy => (yy < sh ? neck + (w - neck) * Math.sin(Math.PI / 2 * yy / sh) : w * (1 + flare * (yy - sh) / (L - sh))) * sq(yy);
   return g;
 }
 function buildBedroom(){
@@ -1239,7 +1243,7 @@ function buildBedroom(){
   const coatM = pfab(PAL ? [.30, .20, .115] : [.22, .21, .19], 4), // #58: wool with the weave as a normal map (fab read as flat paint)
     coG = hook(215)(.11); coG.position.y = 1.595; // #32 ?pal: camel wool (the grey read as a dark cut-out in this corner); // turned to face into the room, so the front shows
   const cb = new THREE.Group(); cb.rotation.x = -.05; coG.add(cb);
-  const coGeo = garmentGeo({ L: 1.0, w: .2, d: .085, flare: .2, sh: .16, neck: .045, amp: .035, folds: 5, seed: 5, N: 64, rows: 56, open: .005, drag: .02 }); // #58: shoulders drop off the hook, folds deep enough to read in this corner
+  const coGeo = garmentGeo({ L: 1.0, w: .2, d: .085, flare: .2, sh: .16, neck: .045, amp: .035, folds: 5, seed: 5, N: 64, rows: 56, open: .005, drag: .02, hang: 1 }); // #58: shoulders drop off the hook, folds deep enough to read in this corner
   mesh(coGeo, coatM, cb).name = 'coat';
   { const col = []; for (let i = 0; i <= 24; i++){ const a = Math.PI * (.08 + .84 * i / 24) - Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
       col.push(V3(.06 * Math.sign(sa) * Math.abs(sa) ** .7, -.012 + .01 * Math.abs(sa), .05 * ca + .004)); } // a U round the back of the neck, open at the front
@@ -1257,11 +1261,11 @@ function buildBedroom(){
     const fe = []; for (let yy = .31; yy <= .985; yy += .025) fe.push(V3(.001, -yy, fr(yy) + .004)); // the overlap's edge: a fine shadow line down to the hem
     mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fe), 40, .0018, 6), plain(PAL ? [.16, .1, .055] : [.12, .115, .1]), cb).name = 'coat'; }
   for (const s of [1, -1]){ // sleeves hang from the shoulders, a little in front; built about their own axis and flattened across the body
-    const sl = [[.185, -.12, .01], [.205, -.3, .03], [.215, -.48, .04], [.205, -.64, .035]].map(([x, y, z]) => V3(s * (x - .2), y, z));
+    const sq = coGeo.userData.sq, sl = [[.16, -.17, 0], [.2, -.32, .03], [.215, -.48, .04], [.205, -.64, .035]].map(([x, y, z]) => V3(s * (x * sq(-y) - .2), y, z * .7)); // in with the fallen shoulders; the open top end starts inside the body
     const sg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(sl), 20, .042, 14); sg.scale(.62, 1, 1);
     at(mesh(sg, coatM, cb), s * .2, 0, 0).name = 'coat';
     const cu = new THREE.CylinderGeometry(.044, .044, .03, 14, 1, true); cu.scale(.62, 1, 1); // turned-back cuff: a band a touch wider than the sleeve
-    at(mesh(cu, coatM, cb), s * .205, -.625, .035).name = 'coat';
+    at(mesh(cu, coatM, cb), s * .205 * sq(.625), -.625, .035 * .7).name = 'coat';
   }
   // the tote hangs on a wall peg by the door, between the stand and the switch (on the stand it hid the coat's front, or hid behind it
   // from the bed); same J-peg as the stand's, on a small round rose; straps up to the upturned tip, a few degrees off square
