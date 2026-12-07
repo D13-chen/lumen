@@ -321,6 +321,24 @@ PBR.small = new Set(); // props a hand's width across (phProp): 512 maps on ever
 PBR.mgr.setURLModifier(u => (PBR.tier === '512' || [...PBR.small].some(n => u.includes('/models/' + n + '/'))) && u.includes('/models/') && u.endsWith('_1k.jpg') ? u.replace(/_1k\.jpg$/, '_512.jpg') : u);
 // models ship as glTF JSON with the buffer inlined as a data URI (tools/gltf2json.py): artifacts refuse .glb/.gltf/.bin
 PBR.gltf = new GLTFLoader(PBR.mgr); PBR.models = []; PBR.ph = {};
+// #54: the artifact frame's CSP (connect-src) refuses fetch() of data: URIs, so GLTFLoader could not read the inlined buffer and every
+// model failed on the live page (bed, chair, table, lamp gone; book and cup floating). Fetch the JSON ourselves, decode the one base64
+// buffer and hand GLTFLoader an in-memory GLB: its BIN chunk needs no fetch. Textures keep their relative URIs (img loads are allowed).
+PBR.gltf.load = (url, onLoad, onProg, onErr) => {
+  const m = PBR.mgr, fail = e => { if (onErr) onErr(e); m.itemError(url); m.itemEnd(url); }; m.itemStart(url);
+  fetch(m.resolveURL(url)).then(r => { if (!r.ok) throw new Error(r.status + ' ' + url); return r.json(); }).then(j => {
+    const bf = j.buffers || [], hd = 'base64,';
+    if (bf.length !== 1 || !String(bf[0].uri || '').startsWith('data:')) throw new Error('expected one inlined buffer: ' + url);
+    const b64 = bf[0].uri.slice(bf[0].uri.indexOf(hd) + hd.length), raw = atob(b64), bin = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    delete bf[0].uri; bf[0].byteLength = bin.length;
+    const js = new TextEncoder().encode(JSON.stringify(j)), jl = (js.length + 3) & ~3, bl = (bin.length + 3) & ~3, glb = new Uint8Array(28 + jl + bl), dv = new DataView(glb.buffer);
+    dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, glb.length, true);
+    dv.setUint32(12, jl, true); dv.setUint32(16, 0x4E4F534A, true); glb.fill(32, 20, 20 + jl); glb.set(js, 20);
+    dv.setUint32(20 + jl, bl, true); dv.setUint32(24 + jl, 0x004E4942, true); glb.set(bin, 28 + jl);
+    PBR.gltf.parse(glb.buffer, url.slice(0, url.lastIndexOf('/') + 1), g => { onLoad(g); m.itemEnd(url); }, fail);
+  }).catch(fail);
+};
 function phModel(name, onLoad){
   const p = new Promise((res, rej) => PBR.gltf.load(`assets/polyhaven/models/${name}/${name}_1k.json`, g => { onLoad(g.scene); res(); }, undefined, () => rej(new Error('model failed: ' + name))));
   PBR.models.push(p); return p;
