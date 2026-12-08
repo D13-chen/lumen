@@ -63,6 +63,8 @@ def run(pg, kind, res):
         Image.fromarray(np.concatenate([a, b], 1).astype(np.uint8)).save(f"{out}/{kind}-{k}.png")
         sc2 = pg.evaluate(f"__r2.intScreen('{k}')"); moved = abs(sc2["x"] - sc["x"]) + abs(sc2["y"] - sc["y"]) > 2
         x, y = sc2["x"], sc2["y"] + (0 if moved else 10)  # #85: the open drawer's front has moved out and its anchor with it; seen edge-on it is a thin strip, so press the anchor itself
+        for dx, dy in [(0, 0), (0, -8), (0, -16), (-10, -8), (10, -8), (0, 8), (-14, 0), (14, 0), (0, -24)]:  # #95 the centre action button may cover that point: the nearest spot a click there closes it
+            if pg.evaluate(f"__r2.pickAt({x + dx}, {y + dy})").get("int") == k: x, y = x + dx, y + dy; break
         if kind == "mouse": pg.mouse.click(x, y)
         else: pg.touchscreen.tap(x, y)
         wait_state(pg, k, 0); settle(pg); c = grab(pg); r["px_back"] = changed(a, c, 8)  # #93: the walk style quantizes to 40 levels (a step is 6.4/255), so a value on a step edge may flip by one step

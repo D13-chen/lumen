@@ -1,0 +1,22 @@
+{"kind": "mouse", "obj": "lamp", "reachable": true, "at": [640, 460], "hint": "開燈", "cursor": "pointer", "drag_toggled": false, "px_on": 83629, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "curtain", "reachable": true, "at": [640, 460], "hint": "拉上窗簾", "cursor": "pointer", "drag_toggled": false, "px_on": 89352, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "door", "reachable": true, "at": [640, 460], "hint": "打開衣櫃", "cursor": "pointer", "drag_toggled": false, "px_on": 29363, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "drawer", "reachable": true, "at": [647, 464], "hint": "拉開抽屜", "cursor": "pointer", "drag_toggled": false, "px_on": 5573, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "wdrawer", "reachable": true, "at": [640, 460], "hint": "拉開衣櫃抽屜", "cursor": "pointer", "drag_toggled": false, "px_on": 7702, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "pendant", "reachable": true, "at": [144, 460], "hint": "轉門把", "cursor": "pointer", "drag_toggled": false, "px_on": 89321, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "book", "reachable": true, "at": [577, 466], "hint": "翻開書", "cursor": "pointer", "drag_toggled": false, "px_on": 1076, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "sideboard", "reachable": true, "at": [640, 428], "hint": "打開邊櫃", "cursor": "pointer", "drag_toggled": false, "px_on": 19471, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "blinds", "reachable": true, "at": [654, 328], "hint": "調暗百葉窗", "cursor": "pointer", "drag_toggled": false, "px_on": 45702, "px_back": 0, "pass": true}
+{"kind": "mouse", "obj": "fixed-frame-leak", "px": 0, "px_lsb": 9, "pass": true, "where": [[552, 63, 1], [216, 217, 1], [245, 226, 1], [331, 255, 1], [228, 260, 1], [238, 372, 1], [382, 417, 1], [235, 471, 1]], "px_resettle": 9, "px_again": 9}
+{"kind": "touch", "obj": "lamp", "reachable": true, "at": [422, 205], "hint": "開燈", "px_on": 77035, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "curtain", "reachable": true, "at": [422, 205], "hint": "拉上窗簾", "px_on": 84996, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "door", "reachable": true, "at": [422, 205], "hint": "打開衣櫃", "px_on": 19021, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "drawer", "reachable": true, "at": [425, 207], "hint": "拉開抽屜", "px_on": 3396, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "wdrawer", "reachable": true, "at": [422, 205], "hint": "拉開衣櫃抽屜", "px_on": 4755, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "pendant", "reachable": true, "at": [203, 205], "hint": "轉門把", "px_on": 89336, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "book", "reachable": true, "at": [396, 208], "hint": "翻開書", "px_on": 662, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "sideboard", "reachable": true, "at": [422, 192], "hint": "打開邊櫃", "px_on": 14039, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "blinds", "reachable": true, "at": [428, 150], "hint": "調暗百葉窗", "px_on": 45122, "px_back": 0, "pass": true}
+{"kind": "touch", "obj": "fixed-frame-leak", "px": 0, "px_lsb": 0, "pass": true}
+errors: []
+ALL PASS

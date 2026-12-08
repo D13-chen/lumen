@@ -89,7 +89,7 @@ with sync_playwright() as p:
     m = st(pg, "mug")["p"]
     ev("__r2.walkPose(" + json.dumps(pose([m[0] + .5 if m[0] < 1.2 else m[0] - .6, 1.45, m[2] + .6 if m[2] < 4.8 else m[2] - .6], [m[0], .04, m[2]])) + ")"); pg.wait_for_timeout(300)
     sc = ev("__r2.grab.screen('mug')"); pg.mouse.move(sc["x"], sc["y"]); pg.wait_for_timeout(50)
-    cur = ev("getComputedStyle(document.getElementById('c')).cursor"); hint = ev("document.getElementById('hint').textContent")
+    cur = ev("getComputedStyle(document.getElementById('c')).cursor"); hint = ev("__r2.hl().act")  # #95 the prompt is the centre action button
     pg.mouse.click(sc["x"], sc["y"]); idle(pg); s = st(pg, "mug")
     rec("mouse click picks the mug", s["held"] and cur == "pointer" and "拿起" in hint, cursor=cur, hint=hint)
     pg.screenshot(path=f"{out}/held-mug.png")
@@ -130,6 +130,12 @@ with sync_playwright() as p:
     m = st(pg, "mug")["p"]; ev("__r2.walkPose(" + json.dumps(pose([m[0] - .5, 1.45, m[2] - .5], [m[0], m[1] + .05, m[2]])) + ")"); pg.wait_for_timeout(300); h0 = ev("__r2.hl()")
     ev("__r2.grab.pick('mug')"); idle(pg); h1 = ev("__r2.hl()"); ev(f"__r2.grab.placeAt('mug', {json.dumps(m)})"); idle(pg)
     rec("rim on what the hint names, none in hand", h0["obj"] == "mug" and h0["ov"] > 0 and h1["obj"] is None and h1["ov"] == 0, aimed=h0, held=h1)
+    # #95 the centre button: aimed a little beside the mug (the centre ray misses it), E and a click on the button both act on what it names
+    ev("__r2.walkPose(" + json.dumps(pose([m[0] - .5, 1.45, m[2] - .5], [m[0] + .07, m[1] + .05, m[2] - .07])) + ")"); pg.wait_for_timeout(300); b0 = ev("__r2.hl()")
+    vis = ev("getComputedStyle(document.getElementById('act')).display"); pg.keyboard.press("KeyE"); idle(pg); e1 = st(pg, "mug")["held"]
+    pg.wait_for_timeout(200); b1 = ev("__r2.hl()"); pg.click("#act"); idle(pg); e2 = st(pg, "mug")
+    rec("centre button: E picks what it names, a click sets it down", b0["act"] == "拿起杯子" and vis != "none" and e1 and b1["act"] == "放下" and not e2["held"], before=b0, display=vis, after=b1, mug=e2["p"])
+    ev(f"__r2.grab.placeAt('mug', {json.dumps(m)})"); idle(pg)
     # sitting, then leaving walk mode: the next visit starts standing
     ev("__r2.set({ints:{sitbed:1}})"); pg.click("#walkExit"); pg.wait_for_timeout(200); pg.click("#walkBtn"); pg.wait_for_function("__r2.walkState().on"); w = ev("__r2.walkState()")
     rec("exit while seated: back standing", ev("__r2.intState().sitbed.s") == 0 and abs(w["p"][1] - 1.45) < .005, p=w["p"])
@@ -154,7 +160,7 @@ with sync_playwright() as p:
     m = st(tp, "mug")["p"]; ev("__r2.walkPose(" + json.dumps(pose([m[0] - .5, 1.45, m[2] - .5], [m[0], m[1] + .05, m[2]])) + ")"); tp.wait_for_timeout(300)
     a0 = ev("__r2.hl()")["act"]; tp.tap("#act"); idle(tp); s1 = st(tp, "mug"); a1 = ev("__r2.hl()")["act"]
     ev("__r2.walkPose(" + json.dumps(pose([.9, 1.45, 1.9], [1.3, 0, 1.0])) + ")"); tp.wait_for_timeout(300); tp.tap("#act"); idle(tp); s2 = st(tp, "mug")
-    rec("action button: pick up, then set down", a0 == "拿起" and s1["held"] and a1 == "放下" and not s2["held"] and abs(s2["base"]) <= .003, before=a0, holding=a1, base=s2["base"])
+    rec("action button: pick up, then set down", a0 == "拿起杯子" and s1["held"] and a1 == "放下" and not s2["held"] and abs(s2["base"]) <= .003, before=a0, holding=a1, base=s2["base"])
     br.close()
 json.dump(res, open(f"{out}/result.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 print("errors:", errs or "[]")
