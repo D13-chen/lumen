@@ -1,6 +1,8 @@
 """Bake the attic's lighting into two lightmaps and export the scene for the web page (issue #100).
 
-usage: blender --background night/src/attic.blend --python night/tools/bake.py -- <outdir> [res=4096] [samples=256] [nobake]
+usage: blender --background night/src/<scene>.blend --python night/tools/bake.py -- <outdir> [res=4096] [samples=256] [nobake] [scene=attic|cellar]
+Per-scene settings (room box for culling, dynamic objects, objects baked in a second pass, extra decimation) are in SCENES;
+the default scene "attic" behaves exactly as before.
 
 What it does, in order:
  1. drops glass and hidden helper objects, applies modifiers, decimates the heaviest Poly Haven meshes;
@@ -17,13 +19,21 @@ import numpy as np
 from mathutils import Vector
 
 A = sys.argv[sys.argv.index("--") + 1:]
+SCENE = next((a.split("=", 1)[1] for a in A if a.startswith("scene=")), "attic"); A = [a for a in A if not a.startswith("scene=")]
 OUT = os.path.abspath(A[0]); RES = int(A[1]) if len(A) > 1 else 4096; SAMPLES = int(A[2]) if len(A) > 2 else 256
 NOBAKE = "nobake" in A
 os.makedirs(OUT, exist_ok=True)
 W2, L2, KNEE, WALL = 2.2, 3.0, 0.9, 0.2
 def roof_z(x): return KNEE + (W2 - abs(x))
 SC = bpy.context.scene
-DYNAMIC = {"treasure_chest_lid", "int_trapdoor", "int_trapring"}
+# DYNAMIC: exported as their own nodes (the page moves them); SPLIT: hidden while the rest bakes (so what is behind them is lit
+# when they open), then baked on their own; DEC: extra decimation ratios by mesh name; ROOM: interior box for the outside cull
+SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapring"}, "SPLIT": ["treasure_chest_lid"], "OPEN": {}, "DEC": {}, "ROOM": None},
+          "cellar": {"DYNAMIC": {"cab_door", "clock_hour", "clock_min", "int_letter"}, "SPLIT": ["cab_door"], "OPEN": {"cab_door": -1.4},
+                     "DEC": {"SchoolDesk_01": .5, "WoodenChair_01": .5, "wicker_basket_02_base": .3, "wicker_basket_02_lid": .3, "Camera_01": .5},
+                     "ROOM": (1.9, 2.4, 2.45)}}  # half width x, half length y, ceiling z
+CFG = SCENES[SCENE]
+DYNAMIC = CFG["DYNAMIC"]
 def log(*a): print("[bake]", *a, flush=True)
 
 # ---------------------------------------------------------------- 1. clean up
@@ -41,6 +51,7 @@ DEC = {"potted_plant_02_dirt": .06, "treasure_chest_bottom": .3, "treasure_chest
        "pull_chain_light_socket_chain": .3, "seadogs_compass": .3, "seadogs_compass_lid": .3, "treasure_chest_lock": .3,
        "vintage_radio_transceiver_cables": .3, "vintage_radio_transceiver_microphone": .3, "vintage_radio_transceiver_antenna": .4,
        "vintage_radio_transceiver_morse_key_base": .4, "pillow": .4, "Rockingchair_01": .6, "potted_plant_02_pot": .5}
+DEC.update(CFG["DEC"])
 for o in meshes:
     if o.name in DEC:
         m = o.modifiers.new("dec", "DECIMATE"); m.ratio = DEC[o.name]
@@ -58,6 +69,12 @@ for o in meshes:
     for f in bm.faces:
         c = mw @ f.calc_center_median(); n = (nmw @ f.normal).normalized()
         sx = 1 if c.x > 0 else -1; sy = 1 if c.y > 0 else -1
+        if CFG["ROOM"]:  # a plain box room: faces past the walls / floor / ceiling that face away from the room
+            rx, ry, rz = CFG["ROOM"]
+            out = ((abs(c.x) > rx + .03 and n.x * sx > .7) or (abs(c.y) > ry + .03 and n.y * sy > .7) or
+                   (c.z < -.03 and n.z < -.7) or (c.z > rz + .03 and n.z > .7))
+            if out: kill.append(f)
+            continue
         out = (abs(c.y) > L2 + WALL + .02 or
                (abs(c.y) > L2 + .03 and n.y * sy > .7) or
                (abs(c.x) > W2 + .03 and n.x * sx > .7 and c.z < KNEE + .2) or
@@ -190,22 +207,25 @@ for m in mats:  # diffuse-only bake: metals would come out black, emission is dr
 lamp = bpy.data.objects["lamp_light"]; moon = bpy.data.objects["moon"]
 bg = SC.world.node_tree.nodes["Background"]; WS = bg.inputs["Strength"].default_value
 log("moon dir", tuple(round(v, 3) for v in moon.matrix_world.to_quaternion() @ Vector((0, 0, -1))), "world", WS, "lamp at", tuple(round(v, 3) for v in lamp.location))
-lid = bpy.data.objects.get("treasure_chest_lid")
+split = [bpy.data.objects[n] for n in CFG["SPLIT"] if n in bpy.data.objects]
+# OPEN: z rotation (rad) a split object is baked at (its inside face is only seen once it is open, so bake it lit that way); restored before export
+REST = {n: bpy.data.objects[n].rotation_euler.z for n in CFG["OPEN"] if n in bpy.data.objects}
+for n in REST: bpy.data.objects[n].rotation_euler.z = CFG["OPEN"][n]
 
 def bake_layer(name):
     t0 = time.time(); im = bpy.data.images.new("lm_" + name, RES, RES, float_buffer=True, alpha=True)
     for m in mats:
         t = m.node_tree.nodes.new("ShaderNodeTexImage"); t.name = "BAKE"; t.image = im; m.node_tree.nodes.active = t
-    for clear, sel in ((True, [o for o in meshes if o is not lid]), (False, [lid] if lid else [])):
+    for clear, sel in ((True, [o for o in meshes if o not in split]), (False, split)):
         if not sel: continue
-        if lid: lid.hide_render = clear
+        for o in split: o.hide_render = clear
         bpy.ops.object.select_all(action="DESELECT")
         for o in sel: o.select_set(True)
         bpy.context.view_layer.objects.active = sel[0]
         bk.use_clear = clear
         bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=3, use_clear=clear, target="IMAGE_TEXTURES")
-        log("baked", name, "clear" if clear else "lid", round(time.time() - t0), "s")
-    if lid: lid.hide_render = False
+        log("baked", name, "clear" if clear else "split", round(time.time() - t0), "s")
+    for o in split: o.hide_render = False
     for m in mats: m.node_tree.nodes.remove(m.node_tree.nodes["BAKE"])
     px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
 
@@ -221,7 +241,7 @@ def bake_guide(kind):
     saved = {o: [sl.material for sl in o.material_slots] for o in meshes}
     for o in meshes:
         for sl in o.material_slots: sl.material = gm
-    if lid: lid.hide_render = False
+    for o in split: o.hide_render = False
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes: o.select_set(True)
     bpy.context.view_layer.objects.active = meshes[0]
@@ -234,13 +254,18 @@ def bake_guide(kind):
 
 meta = {"res": RES, "samples": SAMPLES}
 if not NOBAKE:
-    lamp.hide_render = True; moon.hide_render = False; bg.inputs["Strength"].default_value = WS
+    others = [o for o in bpy.data.objects if o.type == "LIGHT" and o is not lamp]  # the moon layer: every light but the lamp (attic: just 'moon')
+    lamp.hide_render = True; bg.inputs["Strength"].default_value = WS
+    for o in others: o.hide_render = False
     np.save(os.path.join(OUT, "raw_moon.npy"), bake_layer("moon"))
-    lamp.hide_render = False; moon.hide_render = True; bg.inputs["Strength"].default_value = 0
+    lamp.hide_render = False; bg.inputs["Strength"].default_value = 0
+    for o in others: o.hide_render = True
     np.save(os.path.join(OUT, "raw_lamp.npy"), bake_layer("lamp"))
-    bg.inputs["Strength"].default_value = WS; moon.hide_render = False
+    bg.inputs["Strength"].default_value = WS
+    for o in others: o.hide_render = False
     for k in ("pos", "nrm"): np.save(os.path.join(OUT, f"raw_{k}.npy"), bake_guide(k))
 json.dump(meta, open(os.path.join(OUT, "bake.json"), "w"))
+for n, z in REST.items(): bpy.data.objects[n].rotation_euler.z = z
 log("raw layers saved; run night/tools/lm_filter.py next")
 
 # ---------------------------------------------------------------- 6. export
@@ -273,7 +298,7 @@ bpy.ops.object.join(); root.name = "static"
 for o in bpy.data.objects:
     if o.type == "MESH":
         for u in o.data.uv_layers: u.active_render = u.name == "uv0" or u is o.data.uv_layers[0]
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "attic.gltf"), export_format="GLTF_SEPARATE", use_selection=False,
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, SCENE + ".gltf"), export_format="GLTF_SEPARATE", use_selection=False,
                           export_texcoords=True, export_normals=False, export_materials="EXPORT", export_extras=True,
                           export_image_format="AUTO", export_apply=True, export_lights=False, export_cameras=False, export_yup=True)
 log("exported", [o.name for o in bpy.data.objects if o.type == "MESH"])

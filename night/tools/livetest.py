@@ -4,7 +4,8 @@ usage: python -X utf8 night/tools/livetest.py [url] [outdir]
 Default URL is a local http.server on night/web (8791); the claude.ai link did not open its game frame for this script (cause not confirmed).
 Desktop: real held keys for walking (WASD + collide), then each puzzle step with real E presses and real clicks on the
 overlays; screenshots per step. Phone (touch emulation): joystick drag and drag-look with CDP touch events, tap the side
-button to light the lamp. Prints one PASS/FAIL line per check, load time and frame time."""
+button to light the lamp. Prints one PASS/FAIL line per check, load time and frame time.
+延伸到地窖結局（issue #104）。"""
 import sys, os, time, json
 from playwright.sync_api import sync_playwright
 
@@ -13,6 +14,15 @@ OUT = sys.argv[2] if len(sys.argv) > 2 else "night/bake/live"
 os.makedirs(OUT, exist_ok=True)
 res = []
 def rec(name, ok, **kw): res.append(ok); print(("PASS " if ok else "FAIL ") + name, json.dumps(kw, ensure_ascii=False) if kw else "", flush=True)
+
+def wait_for(expr, t):
+    t0 = time.time()
+    while time.time() - t0 < t:
+        try:
+            if f.evaluate(expr): return time.time() - t0
+        except Exception: pass
+        time.sleep(.5)
+    return None
 
 def game_frame(page, t=180):
     end = time.time() + t
@@ -78,8 +88,41 @@ with sync_playwright() as p:
     pg.keyboard.press("e"); time.sleep(.5); rec("key picked up", S()["key"], label=lab)
     lab = at(6, -.2, 1.2); pg.keyboard.press("e"); time.sleep(3.0); pg.screenshot(path=f"{OUT}/d7_trap.png")
     rec("trapdoor opens with the key", S()["trap"], label=lab)
-    time.sleep(6); pg.screenshot(path=f"{OUT}/d8_end.png")
-    op = float(f.evaluate("getComputedStyle(document.querySelector('#end')).opacity")); rec("end card shows", op > .9, opacity=op)
+    time.sleep(3.5); lab = at(6, -.2, 1.2)
+    rec("attic: descend prompt", lab == "走下活門", label=lab)
+    pg.keyboard.press("e"); secs = wait_for("__night.stage === 'cellar'", 120)
+    rec("descends to cellar", secs is not None, seconds=round(secs, 1) if secs is not None else None)
+    time.sleep(2.5); pg.screenshot(path=f"{OUT}/d9_cellar_in.png")
+    lab = at(0, .75, -.3); pg.keyboard.press("e"); time.sleep(.8)
+    pg.screenshot(path=f"{OUT}/d10_candle.png"); rec("desktop: candle lit", S()["candle"], label=lab)
+    lab = at(1, .75, -.3); pg.keyboard.press("e"); time.sleep(.8)
+    op = f.evaluate("document.querySelector('#ov').style.display"); src = f.evaluate("document.querySelector('#ovimg').src")
+    pg.screenshot(path=f"{OUT}/d11_photo.png")
+    rec("desktop: photo overlay opens", op == "flex" and src.startswith("data:image"), label=lab)
+    f.click("#ov"); time.sleep(.6)
+    lab = at(2, -.85, -1.2); pg.keyboard.press("e"); time.sleep(.8)
+    cp = f.evaluate("document.querySelector('#clockp').style.display")
+    pg.screenshot(path=f"{OUT}/d12_clock.png"); rec("desktop: clock panel opens", cp == "flex", label=lab)
+    f.click("#clockp .ok"); time.sleep(.5)
+    rec("wrong time rejected", (not S()["cab"]) and f.evaluate("document.querySelector('#clockp').style.display") == "flex")
+    for _ in range(3): f.click("#clockp .hu"); time.sleep(.15)
+    for _ in range(2): f.click("#clockp .mu"); time.sleep(.15)
+    hv = f.evaluate("document.querySelector('#clockp .hv').textContent").strip()
+    mv = f.evaluate("document.querySelector('#clockp .mv').textContent").strip()
+    ha = f.evaluate("__night.scene.getObjectByName('clock_hour').rotation.z")
+    ma = f.evaluate("__night.scene.getObjectByName('clock_min').rotation.z")
+    rec("desktop: clock shows 3:10", hv == "3" and mv == "10" and abs(ha + 1.658) <= .02 and abs(ma + 1.047) <= .02,
+        hv=hv, mv=mv, hour=round(ha, 3), minute=round(ma, 3))
+    f.click("#clockp .ok"); time.sleep(5)
+    pg.screenshot(path=f"{OUT}/d13_cabinet.png"); rec("desktop: cabinet opens", S()["cab"])
+    lab = at(3, -.7, -.6); pg.keyboard.press("e"); time.sleep(.8)
+    op = f.evaluate("document.querySelector('#ov').style.display")
+    pg.screenshot(path=f"{OUT}/d14_letter.png")
+    rec("desktop: letter taken", S()["letter"] and op == "flex", label=lab)
+    time.sleep(.6); f.click("#ov"); time.sleep(12); pg.screenshot(path=f"{OUT}/d15_finale.png")
+    op = float(f.evaluate("getComputedStyle(document.querySelector('#end')).opacity"))
+    h2 = (f.evaluate("document.querySelector('#end h2').textContent") or "").strip()
+    rec("desktop: cellar finale", op > .9 and h2 == "完", opacity=round(op, 2), h2=h2)
     rec("desktop frame time (ms, median)", True, ms=round(frame_ms(f), 2))
     pg.close()
     # ---------------- phone
@@ -124,8 +167,37 @@ with sync_playwright() as p:
     rec("phone: lock opens with 407 (tapped wheels)", S()["open"])
     mat(5, -.75, .55); tap_el("#act"); time.sleep(.5); rec("phone: key picked up", S()["key"])
     mat(6, -.2, 1.2); tap_el("#act"); time.sleep(3); pg.screenshot(path=f"{OUT}/m6_trap.png"); rec("phone: trapdoor opens", S()["trap"])
-    time.sleep(6.5); pg.screenshot(path=f"{OUT}/m7_end.png")
-    rec("phone: end card shows", float(f.evaluate("getComputedStyle(document.querySelector('#end')).opacity")) > .9)
+    time.sleep(3.5); mat(6, -.2, 1.2); tap_el("#act")
+    secs = wait_for("__night.stage === 'cellar'", 120)
+    rec("phone: descends to cellar", secs is not None, seconds=round(secs, 1) if secs is not None else None)
+    time.sleep(2.5); pg.screenshot(path=f"{OUT}/m8_cellar_in.png")
+    mat(0, .75, -.3); tap_el("#act"); time.sleep(.8)
+    pg.screenshot(path=f"{OUT}/m9_candle.png"); rec("phone: candle lit", S()["candle"])
+    mat(1, .75, -.3); tap_el("#act"); time.sleep(.8)
+    op = f.evaluate("document.querySelector('#ov').style.display"); src = f.evaluate("document.querySelector('#ovimg').src")
+    pg.screenshot(path=f"{OUT}/m10_photo.png"); rec("phone: photo overlay opens", op == "flex" and src.startswith("data:image"))
+    time.sleep(.6); tap_el("#ov .close")
+    mat(2, -.85, -1.2); tap_el("#act"); time.sleep(.8)
+    cp = f.evaluate("document.querySelector('#clockp').style.display")
+    pg.screenshot(path=f"{OUT}/m11_clock.png"); rec("phone: clock panel opens", cp == "flex")
+    tap_el("#clockp .ok"); time.sleep(.5)
+    rec("phone: wrong time rejected", (not S()["cab"]) and f.evaluate("document.querySelector('#clockp').style.display") == "flex")
+    for _ in range(3): tap_el("#clockp .hu")
+    for _ in range(2): tap_el("#clockp .mu")
+    hv = f.evaluate("document.querySelector('#clockp .hv').textContent").strip()
+    mv = f.evaluate("document.querySelector('#clockp .mv').textContent").strip()
+    ha = f.evaluate("__night.scene.getObjectByName('clock_hour').rotation.z")
+    ma = f.evaluate("__night.scene.getObjectByName('clock_min').rotation.z")
+    rec("phone: clock shows 3:10", hv == "3" and mv == "10" and abs(ha + 1.658) <= .02 and abs(ma + 1.047) <= .02, hv=hv, mv=mv)
+    tap_el("#clockp .ok"); time.sleep(5)
+    pg.screenshot(path=f"{OUT}/m12_cabinet.png"); rec("phone: cabinet opens", S()["cab"])
+    mat(3, -.7, -.6); tap_el("#act"); time.sleep(.8)
+    op = f.evaluate("document.querySelector('#ov').style.display")
+    pg.screenshot(path=f"{OUT}/m13_letter.png"); rec("phone: letter taken", S()["letter"] and op == "flex")
+    time.sleep(.6); tap_el("#ov .close"); time.sleep(12); pg.screenshot(path=f"{OUT}/m14_finale.png")
+    op = float(f.evaluate("getComputedStyle(document.querySelector('#end')).opacity"))
+    h2 = (f.evaluate("document.querySelector('#end h2').textContent") or "").strip()
+    rec("phone: cellar finale", op > .9 and h2 == "完", opacity=round(op, 2), h2=h2)
     rec("phone frame time (ms, median)", True, ms=round(frame_ms(f), 2))
     br.close()
 print("VERDICT", "PASS" if all(res) else "FAIL", f"{sum(res)}/{len(res)}")
