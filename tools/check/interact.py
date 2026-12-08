@@ -65,7 +65,7 @@ def run(pg, kind, res):
         x, y = sc2["x"], sc2["y"] + (0 if moved else 10)  # #85: the open drawer's front has moved out and its anchor with it; seen edge-on it is a thin strip, so press the anchor itself
         if kind == "mouse": pg.mouse.click(x, y)
         else: pg.touchscreen.tap(x, y)
-        wait_state(pg, k, 0); settle(pg); c = grab(pg); r["px_back"] = changed(a, c)
+        wait_state(pg, k, 0); settle(pg); c = grab(pg); r["px_back"] = changed(a, c, 8)  # #93: the walk style quantizes to 40 levels (a step is 6.4/255), so a value on a step edge may flip by one step
         r["pass"] = (r["reachable"] and bool(r["hint"]) and r["px_on"] > 500 and r["px_back"] == 0 and not r.get("drag_toggled", False)
                      and (kind != "mouse" or r["cursor"] == "pointer"))
         res.append(r); print(json.dumps(r, ensure_ascii=False))

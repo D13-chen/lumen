@@ -24,6 +24,7 @@ canvas{display:block;width:100%;max-width:640px;height:auto;aspect-ratio:640/800
 #hud,#joy{display:none}
 body.walking{overflow:hidden}
 #stage.walk{position:fixed;inset:0;z-index:10;margin:0;background:#000;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#stage.walk.lofi canvas{image-rendering:pixelated}
 #stage.walk canvas{width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;cursor:grab;touch-action:none}
 #stage.walk canvas:active{cursor:grabbing}
 #stage.walk #hud{display:flex;position:absolute;top:10px;left:12px;right:12px;gap:8px;align-items:center;pointer-events:none}
@@ -31,6 +32,25 @@ body.walking{overflow:hidden}
 #hud button{pointer-events:auto;font:inherit;font-size:13px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.25);border-radius:8px;padding:5px 12px;cursor:pointer}
 #stage.walk.touch #joy{display:block;position:absolute;left:max(24px,env(safe-area-inset-left));bottom:24px;width:120px;height:120px;border-radius:50%;background:rgba(255,245,230,.07);border:1px solid rgba(255,245,230,.28);touch-action:none}
 #knob{position:absolute;left:50%;top:50%;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;background:rgba(255,245,230,.30);pointer-events:none}
+#lids{position:absolute;inset:0;pointer-events:none;z-index:6;overflow:hidden;display:none}
+body.intro #lids{display:block}
+#lids.shut{background:#080504}
+#veil{position:absolute;inset:0;pointer-events:none;z-index:6;display:none;opacity:0;will-change:opacity;background:radial-gradient(ellipse 75% 70% at 50% 45%,rgba(214,196,172,.32) 0%,rgba(150,128,104,.55) 60%,rgba(26,19,15,.8) 100%)}
+body.intro #veil{display:block}
+#lids i{position:absolute;left:-20%;width:140%;height:60%;background:#080504;box-shadow:0 0 10vh 7vh #080504;will-change:transform}
+#lids .lt{top:-10%;border-radius:0 0 50% 50%/0 0 45% 45%}
+#lids .lb{bottom:-10%;border-radius:50% 50% 0 0/45% 45% 0 0}
+#stage.walk #hud,#stage.walk.touch #joy{transition:opacity .9s ease}
+body.intro #stage.walk #hud,body.intro #stage.walk.touch #joy,body.intro #stage.walk #hint{opacity:0}
+body.intro #hud button{pointer-events:none}
+
+#boot{display:none}
+body.boot{overflow:hidden;background:#000}
+body.boot #boot{display:flex;position:fixed;inset:0;z-index:50;background:#000;align-items:flex-end;justify-content:center;padding-bottom:9vh;transition:opacity .9s ease}
+#boot span{color:rgba(255,245,230,.45);font-size:12px;letter-spacing:.3em;animation:bootP 1.6s ease-in-out infinite}
+@keyframes bootP{50%{opacity:.35}}
+body.boot #boot.off{opacity:0;pointer-events:none}
+body.boot #walkExit,body:not(.boot) #introReplay{display:none}
 #hint{display:none}
 #fade{position:absolute;left:0;top:0;width:0;height:0;background:#120d0a;opacity:0;pointer-events:none;z-index:5}
 #stage.walk #hint{display:block;position:absolute;transform:translateX(-50%);padding:3px 10px;border-radius:12px;background:rgba(20,16,12,.5);color:rgba(255,245,230,.85);font-size:12px;letter-spacing:.04em;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .25s}
@@ -46,10 +66,12 @@ body.walking{overflow:hidden}
 <script type="importmap">{"imports":{
   "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
   "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>(function(){var q=new URLSearchParams(location.search),i=q.get('intro');if(q.get('parity')!=='1'&&i!=='0'&&!(navigator.webdriver&&!i))document.body.classList.add('boot')})()</script>
+<div id="boot"><span>讀取中…</span></div>
 <main>
   <h1>第二輪・three.js 小範例</h1>
   <p class="sub" id="sub">夕陽從左側窗戶斜射進房間。切換光的形狀，看牆上的光影怎麼變。</p>
-  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><button id="act"></button><div id="fade"></div></div>
+  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="introReplay">重播開場</button><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><button id="act"></button><div id="fade"></div><div id="veil"></div><div id="lids"><i class="lt"></i><i class="lb"></i></div></div>
   <div class="controls">
     <div class="row"><span class="lab">光的形狀</span>
       <div class="seg" data-k="mode"><button data-v="grid">窗格</button><button data-v="blinds">百葉窗</button><button data-v="leaves">樹葉</button></div></div>
@@ -73,6 +95,7 @@ window.addEventListener('error', e => fail(String(e.message || e)));
 // ---------------------------------------------------------------- constants (round 1)
 const Q = new URLSearchParams(location.search);
 const PARITY = Q.get('parity') === '1';
+const BOOT = document.body.classList.contains('boot'); // #93: set by the inline script at the top of <body> (no intro for ?intro=0, ?parity=1 or test browsers)
 const W = 640, H = 800;
 const CAM = { p: [.15, 1.3, 5.2], f: 979, cx: 320, cy: 300 };
 const WIN = { x: -2, z0: 1.15, z1: 3.05, y0: .85, y1: 2.45, cols: 3, rows: 4, frame: .07, mull: .05 };
@@ -1784,9 +1807,17 @@ function buildBedroom(){
 }
 // tap / click: the first interactive proxy under the pointer within 2.6 m
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2();
+// #93 lo-fi walk look (?style=0: the photographic one): film halo and lifted blacks, ~400 x 225 pixels, ordered dither, a barrel lens with colour
+// fringes. The lens moves what is drawn where, so a click is bent the same way before its ray, and a point's label is placed where it shows.
+const STYLE = (new URLSearchParams(location.search).get('style') ?? '1') !== '0' ? 1 : 0;
+const STY = { px: 400 * 225, k: .25, ca: .006, lv: 40, halo: 1.5, lift: .025 };
+function styWarp(u, v){ const a = canvas.width / canvas.height, x = u - .5, y = v - .5, r2 = (x * x * 4 * a * a + y * y * 4) / (a * a), f = (1 + STY.k * r2) / (1 + STY.k * (a * a + 1) / (a * a)); return [.5 + x * f, .5 + y * f]; }
+function styNdc(n){ if (!STYLE || !WALK.on) return n; const [u, v] = styWarp((n.x + 1) / 2, (n.y + 1) / 2); return n.set(u * 2 - 1, v * 2 - 1); } // screen -> what is shown there
+function styScr(n){ if (!STYLE || !WALK.on) return n; const tu = (n.x + 1) / 2, tv = (n.y + 1) / 2; let u = tu, v = tv; // shown point -> screen (fixed-point inverse)
+  for (let i = 0; i < 8; i++){ const [wu, wv] = styWarp(u, v); u += tu - wu; v += tv - wv; } n.x = u * 2 - 1; n.y = v * 2 - 1; return n; }
 function pickInt(cx, cy){
   if (!BED.built || !BED.g.visible || !WALK.on) return null;
-  const r = canvas.getBoundingClientRect(); _ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1));
+  const r = canvas.getBoundingClientRect(); styNdc(_ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)));
   _ray.setFromCamera(_ndc, wcam); _ray.far = 2.6;
   const h = _ray.intersectObjects(BED.prox, false)[0]; return h ? h.object.userData.int : null;
 }
@@ -1826,7 +1857,7 @@ function updHint(){
     const sb = BED.ints.sitbed; if (sb && !sb.s) sb.anchor.set(clamp(WALK.p.x, .15, 1.45), .55, WALK.p.z > 3.4 ? 4.2 : 2.6); // #87 the bed's edge in front of you
     for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0], it);
     for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label, it);
-    if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; _hv2.copy(best).project(wcam); const r = canvas.getBoundingClientRect();
+    if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; styScr(_hv2.copy(best).project(wcam)); const r = canvas.getBoundingClientRect();
       x = (_hv2.x + 1) / 2 * r.width + r.left - sr.left; y = (1 - _hv2.y) / 2 * r.height + r.top - sr.top + 16; }
   }
   hlSet(on && !GRAB.held ? bo : null); HL.verb = GRAB.held ? '放下' : bo ? (bo.meshes ? '拿起' : bo.labels[bo.to > .5 ? 1 : 0]) : ''; // #89 rim + the touch action button
@@ -1930,7 +1961,7 @@ function settleAt(it, x, z, y0, vis){ // slide in from an edge or away from some
 }
 const inRoom = t => t.x > G_ROOM[0] && t.x < G_ROOM[2] && t.z > G_ROOM[1] && t.z < G_ROOM[3] && t.y < 2.4;
 function grabRay(cx, cy){
-  const r = canvas.getBoundingClientRect(); _ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1));
+  const r = canvas.getBoundingClientRect(); styNdc(_ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height * 2 - 1)));
   wcam.position.copy(WALK.p); wcam.rotation.set(WALK.pitch, WALK.yaw, 0); wcam.updateMatrixWorld();
   _gray.setFromCamera(_ndc, wcam); _gray.near = 0; _gray.far = G_REACH;
 }
@@ -2766,18 +2797,21 @@ const WGRADES = [{ g: [1, 0, 0], wb: [1, 1, 1] }, { g: [1.15, .25, .02], wb: [1,
 const WGRADE = WGRADES[Math.max(0, Math.min(2, +(new URLSearchParams(location.search).get('grade') || 2)))];
 const postU = {
   uTex: { value: ldrRT.texture }, uRes: { value: new THREE.Vector2(W, H) }, uThr: { value: LOOK.haloThr }, uStr: { value: LOOK.haloStr },
-  uHaloR: { value: LOOK.haloR }, uVig: { value: LOOK.vig }, uLift: { value: LOOK.lift }, uGrain: { value: LOOK.grain }, uTint: { value: V3(...LOOK.haloTint) }, uSeed: { value: 0 }, uSplit: { value: LOOK.split },
+  uHaloR: { value: LOOK.haloR }, uVig: { value: LOOK.vig }, uLift: { value: LOOK.lift }, uGrain: { value: LOOK.grain }, uTint: { value: V3(...LOOK.haloTint) }, uSeed: { value: 0 }, uSplit: { value: LOOK.split }, uSty: { value: new THREE.Vector4(0, 0, 0, 1) },
   uWG: { value: new THREE.Vector4(1, 0, 0, 0) }, uWB: { value: V3(1, 1, 1) },
 };
 const POST_FS = `
-uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;uniform vec4 uWG;uniform vec3 uWB;
+uniform sampler2D uTex;uniform vec2 uRes;uniform float uThr;uniform float uStr;uniform float uHaloR;uniform float uVig;uniform float uLift;uniform float uGrain;uniform vec3 uTint;uniform float uSeed;uniform float uSplit;uniform vec4 uWG;uniform vec3 uWB;uniform vec4 uSty;
 float lum(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 float bp(vec2 uv){return clamp((lum(textureLod(uTex,uv,0.).rgb)-uThr)/(1.-uThr),0.,1.);}
 // integer hash of (pixel, frame): no pattern, nothing slides between frames
 uint pcg(uint v){uint s=v*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}
 float rnd3(uvec3 p){return float(pcg(p.x+pcg(p.y+pcg(p.z))))*(1./4294967296.);}
 void main(){
-  vec2 uv=gl_FragCoord.xy/uRes;vec3 c=texture2D(uTex,uv).rgb;
+  vec2 uv=gl_FragCoord.xy/uRes;vec3 c;
+  if(uSty.x>.5){ float a=uRes.x/uRes.y; vec2 p=uv-.5; float r2=(p.x*p.x*4.*a*a+p.y*p.y*4.)/(a*a),f=(1.+uSty.y*r2)/(1.+uSty.y*(a*a+1.)/(a*a)); vec2 q=p*f; // #93 lens: barrel, zoomed to fill
+    c=vec3(texture2D(uTex,.5+q*(1.+uSty.z)).r,texture2D(uTex,.5+q).g,texture2D(uTex,.5+q*(1.-uSty.z)).b); uv=.5+q; } // red out, blue in: fringes grow to the edges
+  else c=texture2D(uTex,uv).rgb;
   float dr=.75*uHaloR,acc=.785*bp(uv),ws=.785;
   for(int k=1;k<=4;k++){ float r=float(k)*dr,w=6.2831853*float(k)*exp(-r*r/(2.*uHaloR*uHaloR))/12.;
     for(int s=0;s<12;s++){ float a=(float(s)+.5*float(k))*.5235988;vec2 q=uv+vec2(cos(a),sin(a))*r/uRes;
@@ -2789,6 +2823,7 @@ void main(){
   c=uLift+(1.-uLift)*c;
   { float l=lum(c); c+=uSplit*(vec3(-.010,.001,.014)*(1.-smoothstep(.04,.45,l))+vec3(.012,.003,-.012)*smoothstep(.40,.90,l)); }
   float L=lum(c);c+=(rnd3(uvec3(uvec2(gl_FragCoord.xy),uint(uSeed)))-.5)*2.*uGrain*(.3+.7*4.*L*(1.-L));
+  if(uSty.x>.5){ const float BY[16]=float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.); uvec2 g=uvec2(gl_FragCoord.xy)&3u; c=floor(clamp(c,0.,1.)*uSty.w+BY[int(g.y*4u+g.x)]/16.)/uSty.w; } // #93 ordered dither
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;
 const postQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: postU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: POST_FS }));
@@ -2900,11 +2935,11 @@ const GRADE_WALK_FS = (() => {
     .replace('j=rnd3(uvec3(uvec2(gl_FragCoord.xy),7u))', 'j=fract(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))+.618034*mod(uSeed,1024.))');
 })();
 let wRT = null, wLdr = null, wGradeU = null, wPostU = null, wGradeQ = null, wPostQ = null;
-const stage = document.getElementById('stage'), joyEl = document.getElementById('joy'), knob = document.getElementById('knob'), tipEl = document.getElementById('tip'), fsBtn = document.getElementById('walkFs');
+const stage = document.getElementById('stage'); if (STYLE) stage.classList.add('lofi'); const joyEl0 = 0, joyEl = document.getElementById('joy'), knob = document.getElementById('knob'), tipEl = document.getElementById('tip'), fsBtn = document.getElementById('walkFs');
 const walkF = () => WALK.h / 2 / Math.tan(rad(WALK.vfov / 2));
 function walkResize(){
   const a = WALK.ui ? clamp((stage.clientWidth || 16) / (stage.clientHeight || 9), .45, 2.4) : 16 / 9;
-  const h = Math.round(Math.sqrt(W * H / a)), w = Math.round(h * a);
+  const h = Math.round(Math.sqrt((STYLE ? STY.px : W * H) / a)), w = Math.round(h * a); // #93 the lo-fi look renders ~400 x 225 and the canvas is scaled up in blocks
   if (w === WALK.w && h === WALK.h) return;
   WALK.w = w; WALK.h = h;
   if (!wRT){
@@ -2912,7 +2947,8 @@ function walkResize(){
     wLdr = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType, depthBuffer: false });
     wGradeU = { ...gradeU, uScene: { value: wRT.texture }, uRes: { value: new THREE.Vector2() }, uCam: { value: new THREE.Vector3() },
       uInvProj: { value: wcam.projectionMatrixInverse }, uCamRot: { value: new THREE.Matrix3() }, uSeed: postU.uSeed };
-    wPostU = { ...postU, uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() }, uWG: { value: new THREE.Vector4(...WGRADE.g, 1) }, uWB: { value: V3(...WGRADE.wb) } };
+    wPostU = { ...postU, uSty: { value: new THREE.Vector4(STYLE, STY.k, STY.ca, STY.lv) }, // #93
+      ...(STYLE ? { uStr: { value: LOOK.haloStr * STY.halo }, uLift: { value: LOOK.lift + STY.lift } } : {}), uTex: { value: wLdr.texture }, uRes: { value: new THREE.Vector2() }, uWG: { value: new THREE.Vector4(...WGRADE.g, 1) }, uWB: { value: V3(...WGRADE.wb) } };
     wGradeQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wGradeU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: GRADE_WALK_FS }));
     wPostQ = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: wPostU, vertexShader: VS_QUAD, depthTest: false, depthWrite: false, fragmentShader: POST_FS }));
   } else { wRT.setSize(w, h); wLdr.setSize(w, h); }
@@ -2936,7 +2972,7 @@ void main(){ vec2 uv=gl_FragCoord.xy/uRes; vec3 a=vec3(0.); float ws=0.;
   dirty = true;
 }
 function renderWalk(){
-  wcam.position.copy(WALK.p); wcam.rotation.set(WALK.pitch, WALK.yaw, 0); wcam.updateMatrixWorld();
+  wcam.position.copy(WALK.p); wcam.rotation.set(WALK.pitch, WALK.yaw, WALK.roll || 0); wcam.updateMatrixWorld();
   wGradeU.uCam.value.copy(WALK.p); wGradeU.uCamRot.value.setFromMatrix4(wcam.matrixWorld);
   G.uR2Walk.value = 1; setWalkOnly(true);
   OUTS.pm.multiplyMatrices(wcam.projectionMatrix, wcam.matrixWorldInverse); OUTS.fr.setFromProjectionMatrix(OUTS.pm);
@@ -3014,7 +3050,7 @@ function dip(ms){ // cover the canvas, then fade the cover away: the furniture c
 }
 function exitWalk(){
   if (!WALK.on) return;
-  WALK.on = false; WALK.keys.clear(); WALK.tap.clear(); WALK.look = null; joyEnd();
+  introStop(); WALK.on = false; WALK.keys.clear(); WALK.tap.clear(); WALK.look = null; joyEnd();
   grabReset(); hlSet(null); HL.ak = ''; document.getElementById('act').classList.remove('on'); for (const it of Object.values(BED.ints)) if (it.sit){ it.s = it.to = 0; it.from = null; } stage.classList.remove('walk', 'touch', 'holding'); document.body.classList.remove('walking'); canvas.classList.remove('hot'); document.getElementById('hint').classList.remove('on'); hintKey = '';
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   renderer.setSize(W, H, false); if (dust.u) dust.u.uSize.value = DUST_SIZE; dirty = true; if (WALK.ui){ WALK.ui = false; dip(350); }
@@ -3073,7 +3109,7 @@ joyEl.addEventListener('pointercancel', e => { if (e.pointerId === WALK.joyId) j
 const WALK_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
 addEventListener('keydown', e => {
   if (!WALK.on || !WALK.ui) return;
-  if (e.code === 'Escape' && !document.fullscreenElement){ exitWalk(); return; }
+  if (e.code === 'Escape' && !document.fullscreenElement && !BOOT){ exitWalk(); return; }
   if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat){ // #79: E = a tap at the centre dot (pick up, set down, or switch), Q = throw
     if (e.code === 'KeyQ'){ grabThrow(); return; }
     const r = canvas.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -3083,6 +3119,135 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => WALK.keys.delete(e.code));
 addEventListener('blur', () => { WALK.keys.clear(); WALK.tap.clear(); });
+
+// ---------------------------------------------------------------- intro (#93): wake on the pillow, look at the light, sit up, stand, then hand the camera to walk mode
+// Each channel (x, y, z, yaw, pitch, roll) is a monotone cubic Hermite (PCHIP, Fritsch-Butland tangents): C1, no overshoot,
+// zero velocity at the ends and at 'hold' keys. The camera is written straight into WALK, so the hand-off cannot jump.
+const INTRO_KEYS = [
+  { t: 0.0,  p: [1.66, .79, 3.74], look: [-.5, 2.9, 3.0],  roll: .05, hold: true }, // eyes closed, face up
+  { t: 1.9,  p: [1.66, .79, 3.74], look: [-1.3, 2.3, 2.9], roll: .09 },             // eyes open, head rolls toward the light
+  { t: 3.9,  p: [1.65, .80, 3.73], look: [-2, 2.16, 2.5],  roll: .14 },             // the window and the dust in the beam
+  { t: 5.5,  p: [1.64, .80, 3.72], look: [-1.6, 1.78, 1.7], roll: .13 },            // slowly following the beam
+  { t: 7.0,  p: [1.62, .82, 3.72], look: [-1.0, 1.52, 1.0], roll: .10, hold: true }, // the window shadow on the back wall: rest
+  { t: 9.3,  p: [1.30, 1.12, 3.95], look: [-.7, 1.22, 1.0], roll: .02 },            // sit up
+  { t: 11.4, p: [.95, 1.45, 4.62], look: [0, 1.1, 0],      roll: 0 },              // stand beside the bed
+  { t: 13.0, p: [.85, 1.45, 4.68], look: [.1, 1.3, 0],     roll: 0, hold: true },  // hand over to walk mode
+];
+const INTRO_END = INTRO_KEYS[INTRO_KEYS.length - 1].t, INTRO_SHORT_T = 7.0, INTRO_BLEND = .6, INTRO_CUT_BEFORE = 9.3;
+const INTRO = { on: false, t: 0, mode: 'full', skip: null, scrub: false };
+function pchip(ts, ys, hold){
+  const n = ts.length, d = [], m = new Array(n).fill(0);
+  for (let i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / (ts[i + 1] - ts[i]));
+  for (let i = 1; i < n - 1; i++){
+    if ((hold && hold[i]) || d[i - 1] * d[i] <= 0) continue;
+    const h0 = ts[i] - ts[i - 1], h1 = ts[i + 1] - ts[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0;
+    m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+  }
+  return t => {
+    if (t <= ts[0]) return ys[0]; if (t >= ts[n - 1]) return ys[n - 1];
+    let i = 0; while (t > ts[i + 1]) i++;
+    const h = ts[i + 1] - ts[i], s = (t - ts[i]) / h, s2 = s * s, s3 = s2 * s;
+    return (2 * s3 - 3 * s2 + 1) * ys[i] + (s3 - 2 * s2 + s) * h * m[i] + (-2 * s3 + 3 * s2) * ys[i + 1] + (s3 - s2) * h * m[i + 1];
+  };
+}
+const INTRO_CH = (() => {
+  const ts = INTRO_KEYS.map(k => k.t), hold = INTRO_KEYS.map(k => !!k.hold), ch = { x: [], y: [], z: [], yaw: [], pitch: [], roll: [] };
+  let prev = null;
+  for (const k of INTRO_KEYS){
+    const d = V3(...k.look).sub(V3(...k.p)).normalize();
+    let yaw = Math.atan2(-d.x, -d.z); if (prev !== null) yaw += 2 * Math.PI * Math.round((prev - yaw) / (2 * Math.PI)); prev = yaw; // unwrap
+    ch.x.push(k.p[0]); ch.y.push(k.p[1]); ch.z.push(k.p[2]); ch.yaw.push(yaw); ch.pitch.push(Math.asin(clamp(d.y, -1, 1))); ch.roll.push(k.roll);
+  }
+  const f = {}; for (const c in ch) f[c] = pchip(ts, ch[c], hold); return f;
+})();
+const INTRO_LID = pchip([0, .55, 1.15, 1.35, 1.8, 2.0, 2.8], [0, 0, .42, .07, .74, .4, 1]); // two blinks, then open
+const smooth01 = (a, b, x) => { const s = clamp((x - a) / (b - a), 0, 1); return s * s * (3 - 2 * s); };
+const mix = (a, b, w) => a + (b - a) * w;
+function introPose(t){
+  const c = INTRO_CH, q = { x: c.x(t), y: c.y(t), z: c.z(t), yaw: c.yaw(t), pitch: c.pitch(t), roll: c.roll(t) };
+  const wb = 1 - smooth01(9.3, INTRO_END, t), ph = 2 * Math.PI * t / 4.4; // slow breathing while lying and sitting, gone by the hand-off
+  q.y += .003 * Math.sin(ph) * wb; q.pitch += .004 * Math.sin(ph + .6) * wb;
+  return q;
+}
+const INTRO_E = introPose(INTRO_END);
+const veilEl = document.getElementById('veil'), lidsEl = document.getElementById('lids'), lidT = lidsEl.children[0], lidB = lidsEl.children[1];
+function introLook(o, blur){
+  lidsEl.classList.toggle('shut', o < .02);
+  const hidden = o >= .999; lidT.style.display = lidB.style.display = hidden ? 'none' : '';
+  if (!hidden){ const H = stage.clientHeight, y = o * .9 * H; lidT.style.transform = `translateY(${-y}px)`; lidB.style.transform = `translateY(${y}px)`; }
+  veilEl.style.opacity = (blur / 7).toFixed(3); // a soft, milky veil instead of a CSS blur: filter:blur on the WebGL canvas stalled 7-8 frames (~1 s) on a cold browser
+}
+function introApply(t){ // the camera, lids and blur at intro time t (during a skip, blended toward the end pose)
+  const q = introPose(Math.min(t, INTRO_END)), k = INTRO.skip;
+  const w = k && !k.cut ? ease(clamp(k.s / INTRO_BLEND, 0, 1)) : 0; // ease starts and ends at zero slope: the blend keeps the current velocity and lands at rest
+  WALK.p.set(mix(q.x, INTRO_E.x, w), mix(q.y, INTRO_E.y, w), mix(q.z, INTRO_E.z, w));
+  WALK.yaw = mix(q.yaw, INTRO_E.yaw, w); WALK.pitch = mix(q.pitch, INTRO_E.pitch, w); WALK.roll = mix(q.roll, 0, w);
+  introLook(mix(INTRO_LID(t), 1, w), 7 * (1 - smooth01(.4, 3.2, t)) * (1 - w));
+}
+function fadeTo(op, ms){
+  const f = document.getElementById('fade');
+  Object.assign(f.style, { left: 0, top: 0, width: '100%', height: '100%', borderRadius: 0, transition: `opacity ${ms}ms ease-in`, opacity: op });
+}
+function introPrewarm(){ // one hidden frame at each key (behind the closed lids or the fade), so the first seconds do not hitch
+  const t0 = S.t;
+  for (const k of INTRO_KEYS){ introApply(k.t); S.t = k.t; update(S.t); renderFrame(); }
+  S.t = t0;
+}
+function introStart(mode){
+  if (!WALK.on) enterWalk(true);
+  INTRO.mode = mode; INTRO.skip = null; INTRO.scrub = false; INTRO.on = true;
+  document.body.classList.add('intro');
+  if (mode === 'short') dip(800);
+  introLook(mode === 'short' ? 1 : 0, 0);
+  introPrewarm();
+  INTRO.t = mode === 'short' ? INTRO_SHORT_T : 0; S.t = INTRO.t; // the sun's slow swing restarts with the intro: the wall patch sits where the video shows it
+  introApply(INTRO.t); dirty = true;
+}
+function introEnd(){
+  WALK.p.set(INTRO_E.x, INTRO_E.y, INTRO_E.z); WALK.yaw = INTRO_E.yaw; WALK.pitch = INTRO_E.pitch; WALK.roll = 0; collide(WALK.p);
+  introStop();
+  try { localStorage.setItem('r2.introSeen', '1'); } catch (e) {}
+}
+function introStop(){
+  if (!INTRO.on) return;
+  INTRO.on = false; INTRO.skip = null; INTRO.scrub = false; WALK.roll = 0;
+  document.body.classList.remove('intro'); introLook(1, 0); dirty = true;
+}
+function introStep(dms){ // called by the loop instead of walkStep while the intro runs
+  if (INTRO.scrub) return;
+  const dt = Math.min(dms, 50) / 1000; // a hitch slows the shot down instead of making the camera jump
+  INTRO.t += dt;
+  const k = INTRO.skip;
+  if (k){
+    k.s += dt;
+    if (k.cut && k.s >= .26){ introEnd(); dip(550); return; }          // early skip: through black, no 1 m fly across the bed
+    if (!k.cut && k.s >= INTRO_BLEND){ introEnd(); return; }
+  }
+  if (INTRO.t >= INTRO_END){ introEnd(); return; }
+  introApply(INTRO.t);
+}
+function introSkip(e){
+  if (!INTRO.on || INTRO.scrub) return;
+  const walkKey = e.type === 'keydown' && WALK_KEYS.has(e.code);
+  if (e.type === 'keydown' && !walkKey && !['Escape', 'Space', 'Enter'].includes(e.code)) return;
+  if (!walkKey){ e.stopPropagation(); e.preventDefault(); } // walk keys pass through: a held key walks as soon as the intro hands over
+  if (INTRO.skip) return;
+  INTRO.skip = { s: 0, cut: INTRO.t < INTRO_CUT_BEFORE };
+  if (INTRO.skip.cut) fadeTo(1, 240);
+}
+addEventListener('pointerdown', introSkip, true); addEventListener('keydown', introSkip, true);
+function introMode(){
+  const q = new URLSearchParams(location.search).get('intro'); if (q === 'full' || q === 'short') return q;
+  let seen = false; try { seen = localStorage.getItem('r2.introSeen') === '1'; } catch (e) {}
+  return seen ? 'short' : 'full';
+}
+function introAuto(){ // #93: visitors land on a black screen; once the room is ready the wake-up shot plays and hands over to walk mode
+  if (!BOOT || WALK.on) return;
+  S.mode = 'leaves'; applyMode(); syncUI(); // the sunset through the tree: leaf shadows by default
+  introStart(introMode());
+  const b = document.getElementById('boot'); if (b){ b.classList.add('off'); setTimeout(() => b.remove(), 1000); }
+}
+document.getElementById('introReplay').addEventListener('click', () => introStart('full'));
 
 // ---------------------------------------------------------------- UI
 const ft = document.getElementById('ft'), playBtn = document.getElementById('play');
@@ -3109,7 +3274,8 @@ const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.mi
 function loop(now){
   const dms = now - last; last = now;
   if (S.anim){ S.t += Math.min(dms, 100) / 1000; iv.push(dms); if (iv.length > 240) iv.shift(); }
-  if (WALK.on && walkStep(Math.min(dms, 100) / 1000)) dirty = true;
+  if (INTRO.on){ if (WALK.on) introStep(dms); dirty = true; }
+  else if (WALK.on && walkStep(Math.min(dms, 100) / 1000)) dirty = true;
   if (WALK.on && intStep(Math.min(dms, 100) / 1000)) dirty = true;
   if (WALK.on && grabStep(Math.min(dms, 100) / 1000)) dirty = true;
   if (WALK.on) updHint();
@@ -3163,19 +3329,19 @@ window.__r2 = {
   hl(){ return { obj: HL.obj ? HL.obj.name : null, ov: HL.ov.length, act: document.getElementById('act').classList.contains('on') ? document.getElementById('act').textContent : '' }; }, // #89
   intState(){ return Object.fromEntries(Object.entries(BED.ints).map(([k, it]) => [k, { s: +it.s.toFixed(3), to: it.to, e: +it.e.toFixed(4) }])); },
   // where an interactive object's anchor is on the page (client px), for real mouse / touch tests
-  intScreen(k){ const it = BED.ints[k]; _hv2.copy(it.anchor).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; },
+  intScreen(k){ const it = BED.ints[k]; styScr(_hv2.copy(it.anchor).project(wcam)); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; },
   // #79 grab: names, pick up, set down on the surface under a point, throw, where a thing is (its underside, top and state), on-screen point
   grab: {
     list(){ return GRAB.list.map(it => it.name); },
     pick(n){ const ok = grabPick(GRAB.items[n]); dirty = true; return ok; },
     placeAt(n, [x, y, z]){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return null; const t = grabPlaceAt(it, x, z, y + .03); dirty = true; return t && [t.x, t.y, t.z].map(v => +v.toFixed(4)); },
-    tapAt(p){ grabRay(0, 0); _gv.set(...p).project(wcam); const r = canvas.getBoundingClientRect(); return grabPlaceRay(r.left + (_gv.x + 1) / 2 * r.width, r.top + (1 - _gv.y) / 2 * r.height); },
+    tapAt(p){ grabRay(0, 0); styScr(_gv.set(...p).project(wcam)); const r = canvas.getBoundingClientRect(); return grabPlaceRay(r.left + (_gv.x + 1) / 2 * r.width, r.top + (1 - _gv.y) / 2 * r.height); },
     throw(n){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; grabTarget(it, it.relP, it.relQ); grabStep(0); /* start from the hand, as after a real pick-up */ const ok = grabThrow(); dirty = true; return ok; },
     busy(){ return GRAB.list.some(it => it.anim) || (!!GRAB.held && GRAB.held.relP.distanceToSquared(grabTarget(GRAB.held, _gTP, _gTQ)) > 1e-8); },
     state(n){ const it = GRAB.items[n]; it.g.updateWorldMatrix(true, true); const bb = new THREE.Box3(); for (const m of it.meshes) bb.expandByObject(m); // #85: what is shown (not a cloth's hidden draped self)
       return { p: it.g.getWorldPosition(new THREE.Vector3()).toArray().map(v => +v.toFixed(4)), inside: it.g.parent !== BED.g, base: +bb.min.y.toFixed(4), top: +bb.max.y.toFixed(4), held: it.held, anim: it.anim ? it.anim.k : null,
         bb: [bb.min.x, bb.min.z, bb.max.x, bb.max.z].map(v => +v.toFixed(4)), on: it.on ? it.on.name : null }; },
-    screen(n){ const it = GRAB.items[n]; grabCenter(it, _hv2).project(wcam); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z }; },
+    screen(n){ const it = GRAB.items[n]; styScr(grabCenter(it, _hv2).project(wcam)); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z }; },
     inspect(){ return GRAB.inspect; },
     view(n, yaw, pitch){ const it = GRAB.items[n]; if (!it.held && !grabPick(it)) return false; GRAB.inspect = true; GRAB.rot.setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')); // audit: turn it in front of the eye
       grabTarget(it, it.relP, it.relQ); grabStep(0); dirty = true; return true; },
@@ -3185,6 +3351,49 @@ window.__r2 = {
 applyMode(); syncUI();
 update(0); renderFrame();
 window.__r2.pbr = PBR;
+Object.assign(window.__r2, {
+  // fixed clock: pose, lids and blur at intro time t; sun clock S.t = t; grain seed o.seed. The rAF loop does not advance it.
+  introAt(t, o = {}){
+    if (!INTRO.on) introStart(o.mode || 'full');
+    INTRO.scrub = true; INTRO.skip = null; INTRO.t = t; S.anim = false; S.t = t; if ('seed' in o) S.seed = o.seed;
+    introApply(t); dirty = true;
+    return new Promise(r => waiters.push(() => requestAnimationFrame(() => r(true))));
+  },
+  introRun(mode = 'full'){ S.anim = true; introStart(mode); },
+  introNextMode(){ return introMode(); },
+  introSkipNow(){ introSkip({ type: 'pointerdown', stopPropagation(){}, preventDefault(){} }); },
+  introState(){ return { ...this.walkState(), on: INTRO.on, walk: WALK.on, t: +INTRO.t.toFixed(3), mode: INTRO.mode, skip: INTRO.skip ? { ...INTRO.skip } : null, end: INTRO_END, roll: +(WALK.roll || 0).toFixed(4) }; },
+  // per-frame cost along the whole path: [[t, ms], ...] (synchronous frames, each forced to finish with a 1-pixel readback)
+  introBench(fps = 30){
+    const gl = renderer.getContext(), px = new Uint8Array(4), out = [], sc = INTRO.scrub; INTRO.scrub = true;
+    for (let i = -5; i <= INTRO_END * fps; i++){
+      const t = Math.max(0, i) / fps, t0 = performance.now();
+      introApply(t); S.t = t; update(S.t); renderFrame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      if (i >= 0) out.push([+t.toFixed(3), +(performance.now() - t0).toFixed(2)]);
+    }
+    INTRO.scrub = sc; dirty = true; return out;
+  },
+  // smallest distance from the eye and the four near-plane corners to any bedroom mesh box, along the path and along late-skip blends
+  introClear(fps = 60){
+    const boxes = []; BED.g.traverse(o => { if (o.isMesh && o.visible) boxes.push({ n: o.name, b: new THREE.Box3().setFromObject(o) }); });
+    const cam = wcam.clone(), nh = Math.tan(rad(WALK.vfov / 2)) * cam.near, nw = nh * cam.aspect, pts = [];
+    const probe = (q, tag) => {
+      cam.position.set(q.x, q.y, q.z); cam.rotation.set(q.pitch, q.yaw, q.roll); cam.updateMatrixWorld();
+      pts.length = 0; pts.push(cam.position.clone());
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) pts.push(V3(sx * nw, sy * nh, -cam.near).applyMatrix4(cam.matrixWorld));
+      let best = { d: 1e9 };
+      for (const p of pts) for (const { n, b } of boxes){ const d = b.distanceToPoint(p); if (d < best.d) best = { d, n }; }
+      return { tag, d: +best.d.toFixed(4), n: best.n };
+    };
+    const res = [];
+    for (let i = 0; i <= INTRO_END * fps; i++) res.push(probe(introPose(i / fps), 'path ' + (i / fps).toFixed(2)));
+    for (let ts = INTRO_CUT_BEFORE; ts < INTRO_END; ts += .25) for (let s = 0; s <= INTRO_BLEND; s += 1 / fps){
+      const q = introPose(Math.min(ts + s, INTRO_END)), w = ease(clamp(s / INTRO_BLEND, 0, 1)), E = INTRO_E;
+      res.push(probe({ x: mix(q.x, E.x, w), y: mix(q.y, E.y, w), z: mix(q.z, E.z, w), yaw: mix(q.yaw, E.yaw, w), pitch: mix(q.pitch, E.pitch, w), roll: mix(q.roll, 0, w) }, `skip@${ts.toFixed(2)}+${s.toFixed(2)}`));
+    }
+    res.sort((a, b) => a.d - b.d); return { n: res.length, worst: res.slice(0, 5) };
+  },
+});
 for (const p of PBR.models) p.then(() => { if (WALK.on) dirty = true; }, () => {});
 Promise.allSettled([PBR.loaded, ...PBR.models]).then(rs => {
   const errs = [...PBR.errs, ...rs.filter(r => r.status === 'rejected').map(r => String(r.reason))];
@@ -3193,7 +3402,8 @@ Promise.allSettled([PBR.loaded, ...PBR.models]).then(rs => {
   const wv = walkOnly.visible; walkOnly.visible = true; try { renderer.compile(scene, wcam); } finally { walkOnly.visible = wv; }
   MODELS_DONE = MODELS_OK = true; syncUI(); dirty = true;
   if (errs.length) window.__r2.error = errs[0]; else window.__r2.ready = true;
+  introAuto();
 }); // #10: a single failed asset must not unlock early before bed/chair/table finish loading or skip pbrEnvCapture
-setTimeout(() => { if (!MODELS_OK){ MODELS_OK = true; syncUI(); } }, 25000); // slow phone network: after 25 s let the player in even if a model is still loading
+setTimeout(() => { if (!MODELS_OK){ MODELS_OK = true; syncUI(); introAuto(); } }, 25000); // slow phone network: after 25 s let the player in even if a model is still loading
 requestAnimationFrame(loop);
 </script>
