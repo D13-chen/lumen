@@ -128,8 +128,8 @@ async function loadAttic() {
   const g = await new Promise((r, e) => new GLTFLoader().parse(glb.buffer, 'assets/', r, err => e(new Error('attic ' + (err && err.message || err)))));
   tick(); return g;
 }
-// start the 27 MB of assets only after the frame's load event: the host shows "took too long" when that event comes late
-if (document.readyState !== 'complete') await new Promise(r => addEventListener('load', r, { once: true }));
+// start the 27 MB of assets only after the frame's load event: in case the host's "took too long" page waits on it (unconfirmed); 3 s cap
+if (document.readyState !== 'complete') await new Promise(r => { addEventListener('load', r, { once: true }); setTimeout(r, 3000); });
 const [meta, lmMoon, lmLamp, gltf] = await Promise.all([
   fetch('assets/lm.json').then(r => r.json()).then(j => (tick(), j)),
   loadLM('assets/lm_moon.png'), loadLM('assets/lm_lamp.png'),
@@ -412,8 +412,8 @@ function doAct() { if (focus && !overlay) focus.act(); }
 $('#act').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); doAct(); });
 
 // overlays
-let overlay = false; const ov = $('#ov');
-function showImg(src) { overlay = true; $('#ovimg').src = src; $('#ovimg').style.display = 'block'; $('#lock').style.display = 'none'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+let overlay = false, ovT = 0; const ov = $('#ov');
+function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; $('#ovimg').style.display = 'block'; $('#lock').style.display = 'none'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
 const wheels = [0, 0, 0];
 { const row = $('#lock .row'); wheels.forEach((_, i) => { const w = document.createElement('div'); w.className = 'wheel';
     w.innerHTML = '<button>▲</button><div>0</div><button>▼</button>'; row.appendChild(w);
@@ -422,9 +422,10 @@ const wheels = [0, 0, 0];
   $('#lock .ok').onclick = e => { e.stopPropagation(); if (wheels.join('') === DIGITS.join('')) { closeOv(); S.open = true; sfx.click(); setTimeout(() => creak(1.6, .1, 200), 200);
       key.visible = true; sub('喀。鎖開了。', 2500); goal(); } else { sfx.thud(); const l = $('#lock'); l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } };
   $('#lock').addEventListener('click', e => e.stopPropagation()); }
-function showLock() { overlay = true; $('#ovimg').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function showLock() { overlay = true; ovT = performance.now(); $('#ovimg').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
 function closeOv() { ov.style.display = 'none'; overlay = false; }
-ov.addEventListener('click', () => { closeOv(); if (!TOUCH && started) lockMouse(); });
+ov.addEventListener('click', () => { if (performance.now() - ovT < 500) return; // the tap that opened it also fires a click here on phones
+  closeOv(); if (!TOUCH && started) lockMouse(); });
 addEventListener('keydown', e => { if (overlay && /^[0-9]$/.test(e.key) && $('#lock').style.display === 'flex') { wheels.shift(); wheels.push(+e.key); [...$('#lock .row').children].forEach((w, i) => w.children[1].textContent = wheels[i]); sfx.tick(); }
   if (overlay && (e.key === 'Escape' || (e.key === 'e' && $('#lock').style.display !== 'flex'))) closeOv(); else if (e.code === 'KeyE') doAct(); });
 
