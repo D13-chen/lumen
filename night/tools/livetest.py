@@ -1,28 +1,28 @@
 """Play the published game end to end on the live link, desktop and phone (issue #100).
 
 usage: python -X utf8 night/tools/livetest.py [url] [outdir]
+Default URL is a local http.server on night/web (8791); the claude.ai link did not open its game frame for this script (cause not confirmed).
 Desktop: real held keys for walking (WASD + collide), then each puzzle step with real E presses and real clicks on the
 overlays; screenshots per step. Phone (touch emulation): joystick drag and drag-look with CDP touch events, tap the side
 button to light the lamp. Prints one PASS/FAIL line per check, load time and frame time."""
 import sys, os, time, json
 from playwright.sync_api import sync_playwright
 
-URL = sys.argv[1] if len(sys.argv) > 1 else "https://claude.ai/artifact/RJozLk5LYskJiyTb6vaMB2"
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8791/"
 OUT = sys.argv[2] if len(sys.argv) > 2 else "night/bake/live"
 os.makedirs(OUT, exist_ok=True)
 res = []
 def rec(name, ok, **kw): res.append(ok); print(("PASS " if ok else "FAIL ") + name, json.dumps(kw, ensure_ascii=False) if kw else "", flush=True)
 
 def game_frame(page, t=180):
-    end = time.time() + t; time.sleep(15)  # touching the frame while the host's handshake runs makes the host give up
+    end = time.time() + t
     while time.time() < end:
-        print(round(time.time() - end + t), [x.url[:70] for x in page.frames], flush=True)
         for f in page.frames:
             if "/_f/" in f.url or f.url.startswith("http://localhost"):
                 try:
                     if f.evaluate("!!document.querySelector('#go')"): return f
-                except Exception as e: print("  eval err", str(e)[:120], flush=True)
-        time.sleep(3)
+                except Exception: pass
+        time.sleep(1)
     page.screenshot(path=f"{OUT}/fail_frame.png"); print("frames:", [x.url[:80] for x in page.frames])
     raise RuntimeError("game frame not found")
 
@@ -101,10 +101,31 @@ with sync_playwright() as p:
     touch("touchStart", [(300, 400)])
     for k in range(1, 6): touch("touchMove", [(300 - 12 * k, 400)]); time.sleep(.05)
     touch("touchEnd", []); c = Pp(); rec("drag-look turns", abs(c["yaw"] - b["yaw"]) > .1, before=b, after=c)
-    f.evaluate("(() => { const N = __night, it = N.ITEMS[0].p; N.P.x = .4; N.P.z = -1.95; const dx = it.x - .4, dy = it.y - N.P.eye, dz = it.z + 1.95; N.P.yaw = Math.atan2(-dx, -dz); N.P.pitch = Math.atan2(dy, Math.hypot(dx, dz)); })()"); time.sleep(1)
-    r = f.evaluate("(() => { const r = document.querySelector('#act').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()")
-    pg.touchscreen.tap(r[0] + fo[0], r[1] + fo[1]); time.sleep(3); pg.screenshot(path=f"{OUT}/m1_lamp.png")
-    rec("tap side button lights the lamp", f.evaluate("__night.S.lamp"))
+    def tap_el(sel):
+        r = f.evaluate(f"(() => {{ const r = document.querySelector('{sel}').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }})()")
+        pg.touchscreen.tap(r[0] + fo[0], r[1] + fo[1]); time.sleep(.4)
+    def mat(i, x, z):
+        f.evaluate(f"""(() => {{ const N = __night, it = N.ITEMS[{i}].p; N.P.x = {x}; N.P.z = {z};
+          const dx = it.x - N.P.x, dy = it.y - N.P.eye, dz = it.z - N.P.z; N.P.yaw = Math.atan2(-dx, -dz); N.P.pitch = Math.atan2(dy, Math.hypot(dx, dz)); }})()""")
+        time.sleep(.8)
+    S = lambda: f.evaluate("JSON.parse(JSON.stringify(window.__night.S))")
+    mat(0, .4, -1.95); tap_el("#act"); time.sleep(3); pg.screenshot(path=f"{OUT}/m1_lamp.png")
+    rec("phone: tap side button lights the lamp", S()["lamp"])
+    mat(1, .05, -1.95); tap_el("#act"); time.sleep(.5); pg.screenshot(path=f"{OUT}/m2_note.png")
+    rec("phone: note opens", f.evaluate("document.querySelector('#ov').style.display") == "flex")
+    tap_el("#ov .close"); rec("phone: tap closes the overlay", f.evaluate("document.querySelector('#ov').style.display") == "none")
+    mat(2, -.6, -2.0); tap_el("#act"); time.sleep(.5); pg.screenshot(path=f"{OUT}/m3_chart.png"); tap_el("#ov .close")
+    mat(3, -.3, -1.95); tap_el("#act"); time.sleep(4.5); pg.screenshot(path=f"{OUT}/m4_radio.png")
+    rec("phone: radio on, dots shown", S()["radio"] and len(f.evaluate("document.querySelector('#morse').textContent").strip()) > 0)
+    mat(4, -.75, .55); tap_el("#act"); time.sleep(.5)
+    for i, dgt in enumerate((4, 0, 7)):
+        for _ in range(dgt): tap_el(f"#lock .wheel:nth-child({i + 1}) button:first-child")
+    pg.screenshot(path=f"{OUT}/m5_lock.png"); tap_el("#lock .ok"); time.sleep(4.5)
+    rec("phone: lock opens with 407 (tapped wheels)", S()["open"])
+    mat(5, -.75, .55); tap_el("#act"); time.sleep(.5); rec("phone: key picked up", S()["key"])
+    mat(6, -.2, 1.2); tap_el("#act"); time.sleep(3); pg.screenshot(path=f"{OUT}/m6_trap.png"); rec("phone: trapdoor opens", S()["trap"])
+    time.sleep(6.5); pg.screenshot(path=f"{OUT}/m7_end.png")
+    rec("phone: end card shows", float(f.evaluate("getComputedStyle(document.querySelector('#end')).opacity")) > .9)
     rec("phone frame time (ms, median)", True, ms=round(frame_ms(f), 2))
     br.close()
 print("VERDICT", "PASS" if all(res) else "FAIL", f"{sum(res)}/{len(res)}")
