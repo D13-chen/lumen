@@ -46,6 +46,17 @@
   #lock .ok{padding:10px 40px;font-size:18px;letter-spacing:.3em;background:#5a3e22;color:#f4e6cc;border:1px solid #a88050;border-radius:6px}
   #lock.shake{animation:sh .35s}
   @keyframes sh{20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+  #clockp{display:none;flex-direction:column;align-items:center;gap:20px}
+  #clockp .row{display:flex;gap:26px}
+  #clockp .col{display:flex;flex-direction:column;align-items:center;gap:6px}
+  #clockp .lab{font-size:13px;letter-spacing:.2em;opacity:.6}
+  #clockp .col button{width:62px;height:40px;font-size:20px;background:#2a2118;color:#e8dcc4;border:1px solid #6b5238;border-radius:6px}
+  #clockp .hv,#clockp .mv{width:62px;height:74px;background:linear-gradient(#1a140e,#4a3a28 50%,#1a140e);border:2px solid #8a6a40;border-radius:6px;
+    font:700 44px/74px 'Palatino Linotype','Book Antiqua',Palatino,'Times New Roman',serif;font-variant-numeric:lining-nums;text-align:center;color:#f0e0c0}
+  #clockp .ok{padding:10px 40px;font-size:18px;letter-spacing:.3em;background:#5a3e22;color:#f4e6cc;border:1px solid #a88050;border-radius:6px}
+  #clockp.shake{animation:sh .35s}
+  #dawn{position:fixed;inset:0;pointer-events:none;z-index:14;background:radial-gradient(ellipse at 50% 30%,rgba(255,240,210,.95),rgba(255,214,160,.8));opacity:0;transition:opacity 7s}
+  #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:18;transition:opacity 1.2s}
   #joy{position:fixed;left:max(26px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;
     border:2px solid rgba(255,240,220,.25);display:none;z-index:6}
   #joy i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,240,220,.25)}
@@ -67,8 +78,15 @@
   <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0V12"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0V12"/>
   <path d="M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2c-2.2 0-3.6-.8-4.7-2.2L4.5 16.5a1.6 1.6 0 0 1 2.5-2L8 15.5"/></svg><b>E</b><span></span></div>
 <div id="joy"><i></i></div>
-<div id="ov"><img id="ovimg" alt=""><div id="lock"><div class="row"></div><button class="ok">轉開</button></div><div class="close">點一下關閉</div></div>
+<div id="ov"><img id="ovimg" alt=""><div id="lock"><div class="row"></div><button class="ok">轉開</button></div><div id="clockp">
+  <div class="row">
+    <div class="col h"><div class="lab">時</div><button class="hu">▲</button><div class="hv">12</div><button class="hd">▼</button></div>
+    <div class="col m"><div class="lab">分</div><button class="mu">▲</button><div class="mv">00</div><button class="md">▼</button></div>
+  </div>
+  <button class="ok">好</button>
+</div><div class="close">點一下關閉</div></div>
 <div id="end"><h2>待續</h2><p>活門下面，有光。</p><button onclick="location.reload()">再玩一次</button></div>
+<div id="dawn"></div><div id="fade"></div>
 <div id="black"><h1>雨夜的閣樓</h1><p>建議戴上耳機</p><div class="go" id="go">載入中…</div><div id="load"><i></i></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -105,17 +123,17 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 
 // ------------------------------------------------------------------ shared lighting state
 const U = { kMoon: { value: 1 }, kLamp: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uTrap: { value: 0 }, trapP: { value: B(-.7, -2.0, -.15) } };
-const EXPO = { base: 14 };
+const EXPO = { base: 14, cellar: 4.5 };
 
 // ------------------------------------------------------------------ load
 const prog = $('#load i'); let loaded = 0; const TOTAL = 4;
 const tick = () => { loaded++; prog.style.width = (loaded / TOTAL * 100) + '%'; };
 const texLoader = new THREE.TextureLoader();
-const loadLM = url => new Promise(r => texLoader.load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
-  t.minFilter = THREE.LinearMipmapLinearFilter; tick(); r(t); }));
+const loadLM = (url, loader = texLoader, step = true) => new Promise((r, j) => loader.load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+  t.minFilter = THREE.LinearMipmapLinearFilter; if (step) tick(); r(t); }, undefined, e => j(e || new Error('tex ' + url))));
 // the artifact host's CSP blocks fetch() of data: URIs, so the embedded buffer is decoded here and handed over as a GLB
-async function loadAttic() {
-  const js = await (await fetch('assets/attic.json')).json();
+async function loadScene(url, base, loader = new GLTFLoader(), step = true) {
+  const js = await (await fetch(url)).json();
   const b64 = js.buffers[0].uri.split(',')[1], bin = atob(b64), n = bin.length, buf = new Uint8Array((n + 3) & ~3);
   for (let i = 0; i < n; i++) buf[i] = bin.charCodeAt(i);
   delete js.buffers[0].uri;
@@ -125,9 +143,10 @@ async function loadAttic() {
   dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, glb.length, true);
   dv.setUint32(12, jb.length, true); dv.setUint32(16, 0x4E4F534A, true); glb.set(jb, 20);
   dv.setUint32(20 + jb.length, buf.length, true); dv.setUint32(24 + jb.length, 0x004E4942, true); glb.set(buf, 28 + jb.length);
-  const g = await new Promise((r, e) => new GLTFLoader().parse(glb.buffer, 'assets/', r, err => e(new Error('attic ' + (err && err.message || err)))));
-  tick(); return g;
+  const g = await new Promise((r, e) => loader.parse(glb.buffer, base, r, err => e(new Error(base + (err && err.message || err)))));
+  if (step) tick(); return g;
 }
+const loadAttic = () => loadScene('assets/attic.json', 'assets/');
 // start the 27 MB of assets only after the frame's load event: in case the host's "took too long" page waits on it (unconfirmed); 3 s cap
 if (document.readyState !== 'complete') await new Promise(r => { addEventListener('load', r, { once: true }); setTimeout(r, 3000); });
 const [meta, lmMoon, lmLamp, gltf] = await Promise.all([
@@ -151,9 +170,8 @@ const FS = `uniform sampler2D map; uniform float hasMap; uniform vec3 color; uni
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
-const mats = new Map();
-function bakedMat(src) {
-  if (mats.has(src)) return mats.get(src);
+function bakedMat(src, env) {
+  if (env.mats.has(src)) return env.mats.get(src);
   const OVR = { quilt: [.24, .15, .13] }, SAT = { quilt: .6 };  // look tweaks that need no re-bake (the bake is lighting only)
   const tv = OVR[src.name] || (src.userData && src.userData.tint);
   const tint = tv ? new THREE.Color(...tv) : new THREE.Color(1, 1, 1);
@@ -164,16 +182,40 @@ function bakedMat(src) {
     vertexShader: VS, fragmentShader: FS, side: src.side,
     transparent: glass, depthWrite: !glass,
     uniforms: { map: { value: src.map || null }, hasMap: { value: src.map ? 1 : 0 }, color: { value: col },
-      lmA: { value: lmMoon }, lmB: { value: lmLamp }, sA: { value: meta.moon }, sB: { value: meta.lamp },
+      lmA: { value: env.lmMoon }, lmB: { value: env.lmLamp }, sA: { value: env.meta.moon }, sB: { value: env.meta.lamp },
       kMoon: U.kMoon, kLamp: U.kLamp, uFlash: U.uFlash, uTrap: U.uTrap, trapP: U.trapP,
       cut: { value: (src.alphaTest > 0 || src.transparent) && !glass ? .5 : -1 },
       emis: { value: name.includes('flame') ? 8 : 0 }, sat: { value: SAT[src.name] ?? 1 }, alpha: { value: glass ? .22 : 1 } },
   });
-  mats.set(src, m); return m;
+  env.mats.set(src, m); return m;
 }
+const atticEnv = { lmMoon, lmLamp, meta, mats: new Map() };
 const room = gltf.scene; const byName = {};
-room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material); if (fl) o.visible = false; } byName[o.name] = o; });
+room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material, atticEnv); if (fl) o.visible = false; } byName[o.name] = o; });
 scene.add(room);
+
+// ------------------------------------------------------------------ cellar (loaded in the background, never added until descend)
+const CANDLE_P = B(1.4, 1.2, 1.127);
+const CELLAR_BOUNDS = { x0: -1.68, x1: 1.68, z0: -2.18, z1: 2.18 };
+const CELLAR_OB = [[1.1, 1.9, -1.25, -.45], [-1.9, -1.42, -1.2, -.35], [-1.4, -.9, .75, 1.6]];
+const CELLAR_OC = [[.88, -.8, .28], [.45, 1.0, .12], [.45, -1.0, .12], [1.35, 1.85, .35], [-1.45, -1.75, .25]];
+let cellar = null, cellarFail = false, cellarReady = false, cellarP = null;
+let cabDoor = null, clockHour = null, clockMin = null, cellarLetter = null;
+function loadCellar() {
+  const mgr = new THREE.LoadingManager(), tl = new THREE.TextureLoader(mgr), gl = new GLTFLoader(mgr);
+  const lm = u => loadLM(u, tl, false);
+  return Promise.all([
+    fetch('assets/cellar/lm.json').then(r => r.json()),
+    lm('assets/cellar/lm_moon.png'), lm('assets/cellar/lm_lamp.png'),
+    loadScene('assets/cellar/cellar.json', 'assets/cellar/', gl, false),
+  ]).then(([meta, lmMoon, lmLamp, gltf]) => {
+    const env = { lmMoon, lmLamp, meta, mats: new Map() }, croom = gltf.scene;
+    croom.traverse(o => { if (o.isMesh) o.material = bakedMat(o.material, env); });
+    cabDoor = croom.getObjectByName('cab_door'); clockHour = croom.getObjectByName('clock_hour'); clockMin = croom.getObjectByName('clock_min');
+    cellarLetter = croom.getObjectByName('int_letter');
+    cellar = { scene: croom, env }; syncClock(); cellarReady = true;
+  });
+}
 
 // ------------------------------------------------------------------ sky, rain glass, beams
 const sky = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.ShaderMaterial({
@@ -383,12 +425,46 @@ function setRadio(on) { radioOn = on; clearTimeout(radioTimer); $('#morse').text
   if (on) playMorse(); }
 
 // ------------------------------------------------------------------ game state & interactions
-const S = { lamp: false, note: false, chart: false, radio: false, open: false, key: false, trap: false, end: false };
-let lampT = 0, lidT = 0, trapT = 0;
+const S = { lamp: false, note: false, chart: false, radio: false, open: false, key: false, trap: false, end: false,
+  candle: false, photo: false, cab: false, letter: false, busy: false, dawn: false };
+let lampT = 0, lidT = 0, trapT = 0, cabT = 0, cabRun = false, finaleArmed = false;
+let stage = 'attic';
 const sub = (txt, ms = 4200) => { const e = $('#sub'); e.textContent = txt; e.style.opacity = 1; clearTimeout(sub.t); sub.t = setTimeout(() => e.style.opacity = 0, ms); };
-function goal() { $('#goal').textContent = !S.lamp ? '點亮書桌上的油燈' : !S.note ? '看看桌上的紙條' : !S.open ? '打開寶箱（三位數密碼）' : !S.key ? '拿起寶箱裡的東西' : !S.trap ? '找到鑰匙孔' : '';
-  $('#inv').textContent = S.key ? '🗝 舊鑰匙' : ''; }
-const ITEMS = [
+function goal() {
+  if (stage === 'cellar') {
+    $('#goal').textContent = !S.candle ? '點亮桌上的蠟燭' : !S.photo ? '看看桌上的相框' : !S.cab ? '調整牆上的座鐘' : !S.letter ? '打開木櫃，拿出信' : '';
+    $('#inv').textContent = '';
+  } else {
+    $('#goal').textContent = !S.lamp ? '點亮書桌上的油燈' : !S.note ? '看看桌上的紙條' : !S.open ? '打開寶箱（三位數密碼）' : !S.key ? '拿起寶箱裡的東西' : !S.trap ? '找到鑰匙孔' : '走下活門';
+    $('#inv').textContent = S.key ? '🗝 舊鑰匙' : '';
+  }
+}
+function makePaper(lines, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#e4d7bb'); gr.addColorStop(.5, '#d9ccb0'); gr.addColorStop(1, '#cfc0a0');
+  g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  const id = g.getImageData(0, 0, w, h), d = id.data; for (let i = 0; i < d.length; i += 4) { const v = (Math.random() - .5) * 16; d[i] += v; d[i + 1] += v; d[i + 2] += v; } g.putImageData(id, 0, 0);
+  const rg = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * .28, w / 2, h / 2, Math.max(w, h) * .7);
+  rg.addColorStop(0, 'rgba(120,90,40,0)'); rg.addColorStop(1, 'rgba(105,76,28,.3)'); g.fillStyle = rg; g.fillRect(0, 0, w, h);
+  const size = Math.min(w, h) * (lines.length > 3 ? .042 : .065), lh = size * 2.1;
+  g.fillStyle = '#3a2a18'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${size}px "Kaiti TC","DFKai-SB","KaiTi","Noto Serif TC",serif`;
+  g.save(); g.translate(w / 2, h / 2); g.rotate(-.03); g.translate(-w / 2, -h / 2);
+  lines.forEach((s, i) => g.fillText(s, w / 2, h / 2 - (lines.length - 1) * lh / 2 + i * lh));
+  g.restore();
+  return c.toDataURL('image/png');
+}
+const PHOTO_URL = makePaper(['你出生那天，', '下午三點十分。'], 640, 480);
+const LETTER_URL = makePaper([
+  '給我的孩子：',
+  '雨夜裡，你一定又把燈點亮了。',
+  '我把時間留在鐘裡，不是要考你，',
+  '是想讓你停下來，聽一聽它說的數字。',
+  '有些東西，要等雨停了才看得清楚。',
+  '我一直都在，只是換了個地方。',
+  '天快亮了，去看看窗外吧。',
+  '　　　　　　　　　　　　爺爺',
+], 720, 900);
+const ATTIC_ITEMS = [
   { p: B(.42, L2 - .26, 1.08), r: .22, label: () => S.lamp ? '' : '點亮油燈', act() { S.lamp = true; sfx.strike(); sub('火柴擦亮了。燈芯慢慢吃進火。', 3500); setTimeout(() => sub('桌上有張紙條。', 3000), 3800); goal(); } },
   { p: B(.03, L2 - .4, .86), r: .16, label: () => '看紙條', act() { S.note = true; sfx.paper(); showImg('assets/note.png'); goal(); } },
   { p: B(-.8, L2 - .01, 1.36), r: .22, label: () => '看牆上的表', act() { S.chart = true; sfx.paper(); showImg('assets/morse.png'); } },
@@ -396,24 +472,65 @@ const ITEMS = [
       if (radioOn && !S.radio) { S.radio = true; setTimeout(() => sub('雜訊裡，有規律的嗶聲……', 3500), 600); } } },
   { p: B(-1.5, -.55, .5), r: .38, label: () => S.open ? '' : '打開寶箱', act() { if (S.open) return; showLock(); } },
   { p: B(-1.5, -.55, .25), r: .2, label: () => S.open && !S.key && lidT > .9 ? '拿起鑰匙' : '', act() { S.key = true; key.visible = false; sfx.chime(); sub('一把很舊的鑰匙。地板上……好像有個鑰匙孔。', 4200); goal(); } },
-  { p: B(-.7, -2.0, .05), r: .42, label: () => S.trap ? '' : (S.key ? '用鑰匙打開活門' : '地板上的活門'), act() {
+  { p: B(-.7, -2.0, .05), r: .42, label: () => S.trap ? (trapT > .9 ? '走下活門' : '') : (S.key ? '用鑰匙打開活門' : '地板上的活門'), act() {
+      if (S.trap) { if (trapT > .9) descend(); return; }
       if (!S.key) { sfx.thud(); sub('拉不動。鐵環旁邊有個鑰匙孔。', 3000); return; }
       S.trap = true; sfx.click(); setTimeout(() => creak(2.2, .12, 120), 300); under.visible = true; goal(); setRadio(false);
-      setTimeout(() => { S.end = true; $('#end').style.opacity = 1; $('#end').style.pointerEvents = 'auto'; if (document.pointerLockElement) document.exitPointerLock(); }, 7000); } },
+      sub('活門下面有光，梯子往下延伸。', 4200); } },
 ];
+const CELLAR_ITEMS = [
+  { p: B(1.4, 1.2, 1.127), r: .22, label: () => S.candle ? '' : '點亮蠟燭', act() { S.candle = true; sfx.strike(); sub('燭火亮了。桌上有個相框。', 3500); goal(); } },
+  { p: B(1.55, .8, .883), r: .2, label: () => '看相框', act() { S.photo = true; sfx.paper(); showImg(PHOTO_URL); goal(); } },
+  { p: B(-.85, 2.3, 1.38), r: .28, label: () => S.cab ? '' : '調整座鐘', act() { showClock(); } },
+  { p: B(-1.68, .78, .98), r: .3, label: () => (S.cab && !S.letter) ? '拿出信' : '', act() { S.letter = true; if (cellarLetter) cellarLetter.visible = false; sfx.paper(); finaleArmed = true; showImg(LETTER_URL); goal(); } },
+];
+let ITEMS = ATTIC_ITEMS;
 let focus = null;
 function pickFocus() {
+  if (S.busy) { focus = null; $('#act').classList.remove('on'); return; }
   const f = new THREE.Vector3(); camera.getWorldDirection(f); let best = null, bs = 1e9;
   for (const it of ITEMS) { const lb = it.label(); if (!lb) continue; const d = it.p.clone().sub(camera.position); const dist = d.length(); if (dist > 2.1) continue;
     const ang = f.angleTo(d); const lim = Math.atan(it.r / dist) + .1; if (ang > lim) continue; const sc = ang / lim + dist * .2; if (sc < bs) { bs = sc; best = it; } }
   focus = best; const a = $('#act'); a.classList.toggle('on', !!best && !overlay); if (best) a.querySelector('span').textContent = best.label();
 }
-function doAct() { if (focus && !overlay) focus.act(); }
+function doAct() { if (focus && !overlay && !S.busy) focus.act(); }
 $('#act').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); doAct(); });
+
+function removeAttic() {
+  const keep = new Set([sky, glow, flame]), keepTex = new Set([glowTex, flameTex]);
+  for (const o of [...scene.children]) {
+    if (keep.has(o)) continue;
+    scene.remove(o);
+    o.traverse(c => { if (c.geometry) c.geometry.dispose(); const m = c.material; if (!m) return;
+      for (const u of Object.values(m.uniforms || {})) { const v = u.value; if (v && v.isTexture && !keepTex.has(v)) v.dispose(); }
+      if (m.map && m.map.isTexture && !keepTex.has(m.map)) m.map.dispose();
+      m.dispose(); });
+  }
+  lmMoon.dispose(); lmLamp.dispose();
+}
+async function descend() {
+  if (S.busy) return; S.busy = true;
+  const fade = $('#fade'); fade.style.transition = 'opacity 1.2s'; fade.style.opacity = '1';
+  creak(1.2, .1, 140);
+  await new Promise(r => setTimeout(r, 1300));
+  if (cellarP) await cellarP;
+  if (cellarFail || !cellarReady) {
+    fade.style.opacity = '0'; S.busy = false; S.end = true;
+    $('#end').style.opacity = 1; $('#end').style.pointerEvents = 'auto';
+    if (document.pointerLockElement) document.exitPointerLock(); return;
+  }
+  removeAttic(); setRadio(false); scene.add(cellar.scene);
+  stage = 'cellar'; ITEMS = CELLAR_ITEMS; OB = CELLAR_OB; OC = CELLAR_OC; BOUNDS = CELLAR_BOUNDS;
+  P.x = -1.15; P.z = .3; P.yaw = 0; P.pitch = -.05; U.uTrap.value = 0;
+  glow.position.copy(CANDLE_P); flame.position.copy(CANDLE_P).add(new THREE.Vector3(0, .012, 0));
+  goal(); fade.style.opacity = '0'; sub('梯子的盡頭，是爺爺的工作間。', 4200); S.busy = false;
+}
 
 // overlays
 let overlay = false, ovT = 0; const ov = $('#ov');
-function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; $('#ovimg').style.display = 'block'; $('#lock').style.display = 'none'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+const CLOCK = { h: 12, m: 0 };
+function hidePanels() { $('#lock').style.display = 'none'; $('#clockp').style.display = 'none'; }
+function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; $('#ovimg').style.display = 'block'; hidePanels(); ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
 const wheels = [0, 0, 0];
 { const row = $('#lock .row'); wheels.forEach((_, i) => { const w = document.createElement('div'); w.className = 'wheel';
     w.innerHTML = '<button>▲</button><div>0</div><button>▼</button>'; row.appendChild(w);
@@ -422,22 +539,63 @@ const wheels = [0, 0, 0];
   $('#lock .ok').onclick = e => { e.stopPropagation(); if (wheels.join('') === DIGITS.join('')) { closeOv(); S.open = true; sfx.click(); setTimeout(() => creak(1.6, .1, 200), 200);
       key.visible = true; sub('喀。鎖開了。', 2500); goal(); } else { sfx.thud(); const l = $('#lock'); l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } };
   $('#lock').addEventListener('click', e => e.stopPropagation()); }
-function showLock() { overlay = true; ovT = performance.now(); $('#ovimg').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
-function closeOv() { ov.style.display = 'none'; overlay = false; }
+function showLock() { overlay = true; ovT = performance.now(); $('#ovimg').style.display = 'none'; $('#clockp').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function syncClock() {
+  const hv = $('#clockp .hv'), mv = $('#clockp .mv');
+  if (hv) hv.textContent = CLOCK.h; if (mv) mv.textContent = String(CLOCK.m).padStart(2, '0');
+  if (clockHour) clockHour.rotation.z = -2 * Math.PI * (((CLOCK.h % 12) + CLOCK.m / 60) / 12);
+  if (clockMin) clockMin.rotation.z = -2 * Math.PI * (CLOCK.m / 60);
+}
+function showClock() { overlay = true; ovT = performance.now(); $('#ovimg').style.display = 'none'; $('#lock').style.display = 'none'; $('#clockp').style.display = 'flex'; ov.style.display = 'flex'; syncClock(); if (document.pointerLockElement) document.exitPointerLock(); }
+function bell(when) { tone(392, .9, .14, when, 'sine'); tone(784, .65, .04, when, 'sine'); tone(196, 1.1, .06, when, 'triangle'); burst(.35, 'bandpass', 900, .8, .08, when, 300); }
+function clockOk() {
+  if (CLOCK.h % 12 === 3 && CLOCK.m === 10) {
+    closeOv(); S.cab = true; goal(); bell(0); bell(.9); bell(1.8);
+    sub('鐘響了三下。木櫃那邊，喀的一聲。', 4500);
+    setTimeout(() => { if (stage !== 'cellar') return; cabRun = true; OB.push([-1.42, -.6, -.4, -.3]); creak(1.2, .1, 180); }, 2600);
+  } else {
+    sfx.thud(); const p = $('#clockp'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake'); sub('鐘面抖了一下。', 2000);
+  }
+}
+{ const cp = $('#clockp'), tap = (sel, fn) => cp.querySelector(sel).onclick = e => { e.stopPropagation(); fn(); };
+  tap('.hu', () => { CLOCK.h = (CLOCK.h - 1 + 1 + 12) % 12 + 1; syncClock(); sfx.tick(); });
+  tap('.hd', () => { CLOCK.h = (CLOCK.h - 1 - 1 + 12) % 12 + 1; syncClock(); sfx.tick(); });
+  tap('.mu', () => { CLOCK.m = (CLOCK.m + 5) % 60; syncClock(); sfx.tick(); });
+  tap('.md', () => { CLOCK.m = (CLOCK.m + 55) % 60; syncClock(); sfx.tick(); });
+  tap('.ok', clockOk);
+  cp.addEventListener('click', e => e.stopPropagation()); }
+function finale() {
+  if (S.dawn) return; S.dawn = true; finaleArmed = false;
+  sub('雨聲，漸漸停了。', 4000);
+  if (AC && rainG) { rainG.gain.cancelScheduledValues(AC.currentTime); rainG.gain.linearRampToValueAtTime(0, AC.currentTime + 7); }
+  const d = $('#dawn');
+  setTimeout(() => { d.style.opacity = .85; }, 3000);
+  setTimeout(() => {
+    S.end = true; const e = $('#end');
+    e.querySelector('h2').textContent = '完'; e.querySelector('p').textContent = '雨停了，天亮了。';
+    e.style.background = '#efe6d2'; e.style.color = '#2a2218';
+    const b = e.querySelector('button'); b.style.color = '#2a2218'; b.style.borderColor = '#8a7a5a';
+    e.style.transition = 'opacity .5s'; e.style.opacity = 1; e.style.pointerEvents = 'auto';
+    if (document.pointerLockElement) document.exitPointerLock();
+  }, 11000);
+}
+function closeOv() { ov.style.display = 'none'; overlay = false; if (finaleArmed && !S.dawn) finale(); }
 ov.addEventListener('click', () => { if (performance.now() - ovT < 500) return; // the tap that opened it also fires a click here on phones
   closeOv(); if (!TOUCH && started) lockMouse(); });
 addEventListener('keydown', e => { if (overlay && /^[0-9]$/.test(e.key) && $('#lock').style.display === 'flex') { wheels.shift(); wheels.push(+e.key); [...$('#lock .row').children].forEach((w, i) => w.children[1].textContent = wheels[i]); sfx.tick(); }
-  if (overlay && (e.key === 'Escape' || (e.key === 'e' && $('#lock').style.display !== 'flex'))) closeOv(); else if (e.code === 'KeyE') doAct(); });
+  if (overlay && (e.key === 'Escape' || (e.key === 'e' && $('#lock').style.display !== 'flex' && $('#clockp').style.display !== 'flex'))) closeOv(); else if (e.code === 'KeyE') doAct(); });
 
 // ------------------------------------------------------------------ player
 const P = { x: .3, z: 2.25, yaw: 0, pitch: -.05, eye: 1.55 };
 const keys = {}; addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
-const OB = [ // three-space AABBs [x0,x1,z0,z1] and circles [x,z,r]
+const ATTIC_OB = [ // three-space AABBs [x0,x1,z0,z1] and circles [x,z,r]
   [.86, 2.2, -.47, 1.56], [-.72, .72, -3.1, -2.38], [-.72, .72, 2.38, 3.1], [-1.8, -1.22, .05, 1.05], [.38, .87, 1.5, 2.0], [-2.2, -1.38, 1.95, 2.65],
 ];
-const OC = [[-1.15, -1.55, .42], [.55, -1.05, .26], [-1.45, -.35, .2], [-1.25, -2.55, .3], [-1.72, -2.05, .2], [1.82, 2.35, .4]];
+const ATTIC_OC = [[-1.15, -1.55, .42], [.55, -1.05, .26], [-1.45, -.35, .2], [-1.25, -2.55, .3], [-1.72, -2.05, .2], [1.82, 2.35, .4]];
+const ATTIC_BOUNDS = { x0: -1.28, x1: 1.28, z0: -L2 + .25, z1: L2 - .25 };
+let OB = ATTIC_OB, OC = ATTIC_OC, BOUNDS = ATTIC_BOUNDS;
 function collide(nx, nz) {
-  const R = .22; nx = Math.max(-1.28, Math.min(1.28, nx)); nz = Math.max(-L2 + .25, Math.min(L2 - .25, nz));
+  const R = .22; nx = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, nx)); nz = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, nz));
   for (const [x0, x1, z0, z1] of OB) { const cx = Math.max(x0, Math.min(x1, nx)), cz = Math.max(z0, Math.min(z1, nz)); const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz);
     if (d < R) { if (d > 1e-5) { nx = cx + dx / d * R; nz = cz + dz / d * R; } } }
   for (const [x, z, r] of OC) { const dx = nx - x, dz = nz - z, d = Math.hypot(dx, dz); if (d < r + R && d > 1e-5) { nx = x + dx / d * (r + R); nz = z + dz / d * (r + R); } }
@@ -475,6 +633,7 @@ camera.position.set(P.x, P.eye, P.z);
 let tStart = 0;
 $('#black').addEventListener('click', () => {
   if (started) return; started = true; window.__started = true; startAudio(); tStart = performance.now();
+  if (!cellarP) cellarP = loadCellar().catch(e => { cellarFail = true; D('cellar ' + (e && e.message || e)); });
   $('#black').style.opacity = 0; setTimeout(() => $('#black').style.display = 'none', 2600);
   if (!TOUCH) lockMouse();
   setTimeout(() => sub('雨下了一整夜。爺爺把這間閣樓留給了我。', 4500), 2200);
@@ -487,7 +646,7 @@ let last = performance.now(), stepAcc = 0, nextFlash = Infinity, flashT = -10, f
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000; U.uTime.value = t;
   // movement
-  if (started && !overlay && !S.end) {
+  if (started && !overlay && !S.end && !S.busy) {
     let fx = 0, fz = 0; if (keys.KeyW || keys.ArrowUp) fz -= 1; if (keys.KeyS || keys.ArrowDown) fz += 1; if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
     fx += joy.x; fz += joy.y; const m = Math.min(1, Math.hypot(fx, fz));
     if (m > .05) { const sp = 1.35 * dt * m / Math.hypot(fx, fz); const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
@@ -496,8 +655,9 @@ function frame(now) {
   }
   const bob = Math.sin(stepAcc / .62 * Math.PI * 2) * .012;
   camera.position.set(P.x, P.eye + bob, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-  // lamp
-  lampT = S.lamp ? Math.min(1, lampT + dt / 2.2) : Math.max(0, lampT - dt / .4); const ease = lampT * lampT * (3 - 2 * lampT);
+  // lamp / candle
+  const lampOn = stage === 'attic' ? S.lamp : S.candle;
+  lampT = lampOn ? Math.min(1, lampT + dt / 2.2) : Math.max(0, lampT - dt / .4); const ease = lampT * lampT * (3 - 2 * lampT);
   const fl = 1 + Math.sin(t * 13.1) * .025 + Math.sin(t * 7.3 + 1) * .03 + Math.sin(t * 23.7) * .015;
   U.kLamp.value = ease * fl;
   glow.material.opacity = ease * .55 * fl; glow.scale.setScalar(.42 + .04 * fl); flame.material.opacity = ease; flame.scale.set(.02 * fl, .045 * (2 - fl), 1);
@@ -506,12 +666,17 @@ function frame(now) {
   const ft = t - flashT; let fv = 0; if (ft < 1.2) fv = Math.max(0, (ft < .08 ? 1 : 0) + (ft > .18 && ft < .3 ? .7 : 0) + (ft > .3 ? Math.exp(-(ft - .3) * 6) * .5 : 0)) * (1 - flashDist * .6);
   U.uFlash.value = fv;
   // exposure: the moon-only room is lifted a little so it reads; the lamp brings it down to its real level
-  renderer.toneMappingExposure = EXPO.base;
-  // chest lid / trapdoor
-  if (S.open) lidT = Math.min(1, lidT + dt / 1.4); lidPivot.rotation.z = (lidT * lidT * (3 - 2 * lidT)) * 1.75;
-  if (S.trap) trapT = Math.min(1, trapT + dt / 2.4); const te = trapT * trapT * (3 - 2 * trapT); trapPivot.rotation.x = te * 1.9;
-  under.material.uniforms.o.value = te; upGlow.material.opacity = te * .5; U.uTrap.value = te * (.9 + .1 * Math.sin(t * 9) * Math.sin(t * 5.3));
-  if (key.visible) key.rotation.z = Math.sin(t * 1.3) * .05;
+  renderer.toneMappingExposure = stage === 'cellar' ? EXPO.cellar : EXPO.base;
+  if (stage === 'attic') {
+    // chest lid / trapdoor
+    if (S.open) lidT = Math.min(1, lidT + dt / 1.4); lidPivot.rotation.z = (lidT * lidT * (3 - 2 * lidT)) * 1.75;
+    if (S.trap) trapT = Math.min(1, trapT + dt / 2.4); const te = trapT * trapT * (3 - 2 * trapT); trapPivot.rotation.x = te * 1.9;
+    under.material.uniforms.o.value = te; upGlow.material.opacity = te * .5; U.uTrap.value = te * (.9 + .1 * Math.sin(t * 9) * Math.sin(t * 5.3));
+    if (key.visible) key.rotation.z = Math.sin(t * 1.3) * .05;
+  } else {
+    U.uTrap.value = 0;
+    if (cabRun) { cabT = Math.min(1, cabT + dt / 1.4); const ce = cabT * cabT * (3 - 2 * cabT); if (cabDoor) cabDoor.rotation.y = -1.4 * ce; }
+  }
   if (started) pickFocus();
   renderer.render(scene, camera);
 }
@@ -519,7 +684,8 @@ const loop = now => { frame(now); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
 // background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
 setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
-window.__night = { S, P, U, EXPO, scene, camera, renderer, ITEMS, setRadio, sfx, flash() { nextFlash = 0; } };
+window.__night = { S, P, U, EXPO, scene, camera, renderer, get ITEMS() { return ITEMS; }, get stage() { return stage; },
+  get cellarReady() { return cellarReady; }, CLOCK, setRadio, sfx, flash() { nextFlash = 0; } };
 </script>
 </body>
 </html>
