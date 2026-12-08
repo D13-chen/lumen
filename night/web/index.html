@@ -97,7 +97,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 
 // ------------------------------------------------------------------ shared lighting state
 const U = { kMoon: { value: 1 }, kLamp: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uTrap: { value: 0 }, trapP: { value: B(-.7, -2.0, -.15) } };
-const EXPO = { base: 12 };
+const EXPO = { base: 14 };
 
 // ------------------------------------------------------------------ load
 const prog = $('#load i'); let loaded = 0; const TOTAL = 4;
@@ -113,11 +113,11 @@ const [meta, lmMoon, lmLamp, gltf] = await Promise.all([
 
 const VS = `varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
   void main(){ vUv = uv; vUv1 = uv1; vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
-const FS = `uniform sampler2D map; uniform float hasMap; uniform vec3 color; uniform sampler2D lmA, lmB; uniform float sA, sB, kMoon, kLamp, uFlash, cut, emis, alpha, uTrap; uniform vec3 trapP;
+const FS = `uniform sampler2D map; uniform float hasMap; uniform vec3 color; uniform sampler2D lmA, lmB; uniform float sA, sB, kMoon, kLamp, uFlash, cut, emis, alpha, uTrap, sat; uniform vec3 trapP;
   varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
   void main(){
     vec4 al = hasMap > .5 ? texture2D(map, vUv) : vec4(1.);
-    al.rgb *= color; if (al.a < cut) discard;
+    al.rgb = mix(vec3(dot(al.rgb, vec3(.3, .55, .15))), al.rgb, sat) * color; if (al.a < cut) discard;
     vec3 m = pow(texture2D(lmA, vUv1).rgb, vec3(2.2)) * sA;
     vec3 l = pow(texture2D(lmB, vUv1).rgb, vec3(2.2)) * sB;
     vec3 td = vW - trapP; float tr = uTrap * .06 / (.02 + dot(td, td)) * (.25 + .75 * smoothstep(0., .8, vW.y));
@@ -129,7 +129,7 @@ const FS = `uniform sampler2D map; uniform float hasMap; uniform vec3 color; uni
 const mats = new Map();
 function bakedMat(src) {
   if (mats.has(src)) return mats.get(src);
-  const OVR = { quilt: [.27, .12, .11] };  // look tweaks that need no re-bake (the bake is lighting only)
+  const OVR = { quilt: [.24, .15, .13] }, SAT = { quilt: .6 };  // look tweaks that need no re-bake (the bake is lighting only)
   const tv = OVR[src.name] || (src.userData && src.userData.tint);
   const tint = tv ? new THREE.Color(...tv) : new THREE.Color(1, 1, 1);
   const col = src.color ? src.color.clone().multiply(tint) : tint;
@@ -142,12 +142,12 @@ function bakedMat(src) {
       lmA: { value: lmMoon }, lmB: { value: lmLamp }, sA: { value: meta.moon }, sB: { value: meta.lamp },
       kMoon: U.kMoon, kLamp: U.kLamp, uFlash: U.uFlash, uTrap: U.uTrap, trapP: U.trapP,
       cut: { value: (src.alphaTest > 0 || src.transparent) && !glass ? .5 : -1 },
-      emis: { value: name.includes('flame') ? 8 : 0 }, alpha: { value: glass ? .22 : 1 } },
+      emis: { value: name.includes('flame') ? 8 : 0 }, sat: { value: SAT[src.name] ?? 1 }, alpha: { value: glass ? .22 : 1 } },
   });
   mats.set(src, m); return m;
 }
 const room = gltf.scene; const byName = {};
-room.traverse(o => { if (o.isMesh) o.material = bakedMat(o.material); byName[o.name] = o; });
+room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material); if (fl) o.visible = false; } byName[o.name] = o; });
 scene.add(room);
 
 // ------------------------------------------------------------------ sky, rain glass, beams
@@ -158,7 +158,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.Shade
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
     float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
-    void main(){ vec2 p = vD.xz / (vD.y + .25) * 1.6 + vec2(uTime*.02, uTime*.01);
+    void main(){ vec2 p = vD.xz / (abs(vD.y) + .6) * 1.3 + vec2(uTime*.02, uTime*.01);
       float c = fbm(p); vec3 base = mix(vec3(.010,.016,.030), vec3(.05,.065,.10), smoothstep(.35,.8,c));
       base += vec3(.6,.7,1.) * uFlash * (.6 + c) * 2.;
       gl_FragColor = vec4(base * .09, 1.);
@@ -256,14 +256,18 @@ const MOON = new THREE.Vector3(.876, -.458, -.149).normalize();
 }
 
 // flame glow
-const LAMP_P = B(.42, L2 - .26, 1.25);
+const LAMP_P = B(.42, L2 - .26, 1.235);
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
   const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,220,160,1)'); r.addColorStop(.15, 'rgba(255,160,70,.55)'); r.addColorStop(1, 'rgba(255,120,40,0)');
   g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false }));
 glow.position.copy(LAMP_P); glow.scale.setScalar(.5); scene.add(glow);
-const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false, color: 0xffe0a0 }));
-flame.position.copy(LAMP_P); flame.scale.set(.025, .05, 1); scene.add(flame);
+const flameTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.translate(32, 0); g.beginPath(); g.moveTo(0, 6); g.bezierCurveTo(22, 50, 26, 92, 0, 122); g.bezierCurveTo(-26, 92, -22, 50, 0, 6); g.closePath();
+  const r = g.createRadialGradient(0, 92, 2, 0, 80, 70); r.addColorStop(0, 'rgba(255,250,225,1)'); r.addColorStop(.35, 'rgba(255,200,110,.95)'); r.addColorStop(1, 'rgba(255,110,30,0)');
+  g.fillStyle = r; g.filter = 'blur(2px)'; g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false, color: 0xffe0a0 }));
+flame.position.copy(LAMP_P).add(new THREE.Vector3(0, .012, 0)); flame.scale.set(.02, .045, 1); flame.center.set(.5, .15); scene.add(flame);
 
 // ------------------------------------------------------------------ chest lid, trapdoor, key
 function pivotAt(objs, pivotWorld) {
@@ -462,13 +466,13 @@ function frame(now) {
   lampT = S.lamp ? Math.min(1, lampT + dt / 2.2) : Math.max(0, lampT - dt / .4); const ease = lampT * lampT * (3 - 2 * lampT);
   const fl = 1 + Math.sin(t * 13.1) * .025 + Math.sin(t * 7.3 + 1) * .03 + Math.sin(t * 23.7) * .015;
   U.kLamp.value = ease * fl;
-  glow.material.opacity = ease * .55 * fl; glow.scale.setScalar(.42 + .04 * fl); flame.material.opacity = ease; flame.scale.set(.028 * fl, .06 * fl, 1);
+  glow.material.opacity = ease * .55 * fl; glow.scale.setScalar(.42 + .04 * fl); flame.material.opacity = ease; flame.scale.set(.02 * fl, .045 * (2 - fl), 1);
   // lightning
   if (now > nextFlash) { flashT = t; flashDist = Math.random(); nextFlash = now + 16000 + Math.random() * 24000; sfx.thunder(flashDist); }
   const ft = t - flashT; let fv = 0; if (ft < 1.2) fv = Math.max(0, (ft < .08 ? 1 : 0) + (ft > .18 && ft < .3 ? .7 : 0) + (ft > .3 ? Math.exp(-(ft - .3) * 6) * .5 : 0)) * (1 - flashDist * .6);
   U.uFlash.value = fv;
   // exposure: the moon-only room is lifted a little so it reads; the lamp brings it down to its real level
-  renderer.toneMappingExposure = EXPO.base * (1.0 + ease * .15);
+  renderer.toneMappingExposure = EXPO.base;
   // chest lid / trapdoor
   if (S.open) lidT = Math.min(1, lidT + dt / 1.4); lidPivot.rotation.z = (lidT * lidT * (3 - 2 * lidT)) * 1.75;
   if (S.trap) trapT = Math.min(1, trapT + dt / 2.4); const te = trapT * trapT * (3 - 2 * trapT); trapPivot.rotation.x = te * 1.9;
@@ -481,7 +485,7 @@ const loop = now => { frame(now); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
 // background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
 setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
-window.__night = { S, P, U, EXPO, scene, camera, renderer, ITEMS, setRadio, sfx };
+window.__night = { S, P, U, EXPO, scene, camera, renderer, ITEMS, setRadio, sfx, flash() { nextFlash = 0; } };
 </script>
 </body>
 </html>

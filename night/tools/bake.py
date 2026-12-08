@@ -9,7 +9,7 @@ What it does, in order:
  4. makes a second UV "lm" for every mesh, packed into one atlas (smart-project only on our own geometry);
  5. bakes DIFFUSE light (direct + indirect, no albedo) twice: "moon" (sun + sky) and "lamp" (the oil-lamp point light).
     The chest lid is hidden while the rest bakes, so the chest's inside is lit when the lid opens, then baked on its own;
- 6. writes lm_moon.png / lm_lamp.png (8-bit, v = (x/S)^(1/2.2), S per layer in lm.json);
+ 6. saves the raw float layers plus world position/normal guides as .npy (lm_filter.py denoises and encodes them);
  7. simplifies materials (albedo image + tint in extras), joins the static mesh and exports glTF (attic.gltf + images).
 The page computes albedo * (moon * kMoon + lamp * kLamp) and tone-maps it."""
 import bpy, bmesh, sys, os, json, math, time
@@ -209,27 +209,39 @@ def bake_layer(name):
     for m in mats: m.node_tree.nodes.remove(m.node_tree.nodes["BAKE"])
     px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
 
-def encode(name, px):
-    rgb = px[..., :3].copy(); valid = px[..., 3] > 0
-    nb = np.stack([np.roll(np.roll(rgb, dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
-    rgb = np.median(nb, axis=0); del nb  # 3x3 median: removes the leftover fireflies
-    for _ in range(1):  # light 3-tap blur: only reaches into each island's own margin
-        rgb = (np.roll(rgb, 1, 0) + 2 * rgb + np.roll(rgb, -1, 0)) / 4; rgb = (np.roll(rgb, 1, 1) + 2 * rgb + np.roll(rgb, -1, 1)) / 4
-    S = float(np.percentile(rgb[valid].max(axis=1), 99.7)) if valid.any() else 1.0
-    v = np.clip(rgb / S, 0, 1) ** (1 / 2.2)
-    out = bpy.data.images.new("enc_" + name, RES, RES, alpha=False); out.colorspace_settings.name = "Non-Color"
-    o4 = np.ones((RES, RES, 4), np.float32); o4[..., :3] = v; out.pixels.foreach_set(o4.ravel())
-    out.filepath_raw = os.path.join(OUT, f"lm_{name}.png"); out.file_format = "PNG"; out.save()
-    return S
+def bake_guide(kind):
+    """world position / normal per texel (EMIT bake), the guides for night/tools/lm_filter.py"""
+    gm = bpy.data.materials.new("guide_" + kind); gm.use_nodes = True; N = gm.node_tree.nodes; Lk = gm.node_tree.links
+    for n in list(N):
+        if n.type != "OUTPUT_MATERIAL": N.remove(n)
+    geo = N.new("ShaderNodeNewGeometry"); em = N.new("ShaderNodeEmission")
+    Lk.new(geo.outputs["Position" if kind == "pos" else "Normal"], em.inputs["Color"]); Lk.new(em.outputs[0], N["Material Output"].inputs["Surface"])
+    im = bpy.data.images.new("g_" + kind, RES, RES, float_buffer=True, alpha=True)
+    t = N.new("ShaderNodeTexImage"); t.image = im; N.active = t
+    saved = {o: [sl.material for sl in o.material_slots] for o in meshes}
+    for o in meshes:
+        for sl in o.material_slots: sl.material = gm
+    if lid: lid.hide_render = False
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in meshes: o.select_set(True)
+    bpy.context.view_layer.objects.active = meshes[0]
+    SC.cycles.samples, keep = 1, SC.cycles.samples
+    bpy.ops.object.bake(type="EMIT", margin=3, use_clear=True, target="IMAGE_TEXTURES")
+    SC.cycles.samples = keep
+    for o, ms in saved.items():
+        for sl, m in zip(o.material_slots, ms): sl.material = m
+    px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
 
 meta = {"res": RES, "samples": SAMPLES}
 if not NOBAKE:
     lamp.hide_render = True; moon.hide_render = False; bg.inputs["Strength"].default_value = WS
-    meta["moon"] = encode("moon", bake_layer("moon"))
+    np.save(os.path.join(OUT, "raw_moon.npy"), bake_layer("moon"))
     lamp.hide_render = False; moon.hide_render = True; bg.inputs["Strength"].default_value = 0
-    meta["lamp"] = encode("lamp", bake_layer("lamp"))
+    np.save(os.path.join(OUT, "raw_lamp.npy"), bake_layer("lamp"))
     bg.inputs["Strength"].default_value = WS; moon.hide_render = False
-log("scales", meta)
+    for k in ("pos", "nrm"): np.save(os.path.join(OUT, f"raw_{k}.npy"), bake_guide(k))
+json.dump(meta, open(os.path.join(OUT, "bake.json"), "w"))
+log("raw layers saved; run night/tools/lm_filter.py next")
 
 # ---------------------------------------------------------------- 6. export
 for m in mats:
@@ -264,5 +276,4 @@ for o in bpy.data.objects:
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "attic.gltf"), export_format="GLTF_SEPARATE", use_selection=False,
                           export_texcoords=True, export_normals=False, export_materials="EXPORT", export_extras=True,
                           export_image_format="AUTO", export_apply=True, export_lights=False, export_cameras=False, export_yup=True)
-json.dump(meta, open(os.path.join(OUT, "lm.json"), "w"), indent=1)
 log("exported", [o.name for o in bpy.data.objects if o.type == "MESH"])
