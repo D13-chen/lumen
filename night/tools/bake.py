@@ -150,6 +150,12 @@ for o in meshes:
         w = (max(u.x for u in us) - u0) * k; h = (max(u.y for u in us) - v0) * k
         isl.append([faces, uvl, u0, v0, k, w, h, h > w])
 MINPX = 3 / RES  # thin parts (bed bars, chain, cables) still get at least 3 texels across
+M = 4 / RES
+# every island needs at least MINPX + margin; at a low test resolution (e.g. 256) the ~10k attic islands cannot all fit, and the
+# `while True: t *= .99` loop below then never ends. Shrink both floors until the minimum footprint is <= 60% of the atlas
+# (no change at 1024+ where it already fits).
+need = len(isl) * (MINPX + M) ** 2
+if need > .6: f = math.sqrt(.6 / need); MINPX *= f; M *= f; log("low res: islands", len(isl), "do not fit at", RES, "- min texel/margin scaled by", round(f, 3))
 def dims(it, t):
     w, h = max(it[5] * t, MINPX), max(it[6] * t, MINPX)
     return (h, w) if it[7] else (w, h)
@@ -163,7 +169,7 @@ def shelf(t, m):
     return y + rowh, pos
 order = sorted(isl, key=lambda it: -max(it[5], it[6]) if it[7] else -it[6])
 order = sorted(isl, key=lambda it: -(it[5] if it[7] else it[6]))
-M = 4 / RES; t = math.sqrt(.6 / sum(it[5] * it[6] for it in isl))
+t = math.sqrt(.6 / sum(it[5] * it[6] for it in isl))
 for _ in range(30):
     hgt, pos = shelf(t, M)
     if hgt <= 1 and hgt > .97: break
@@ -172,6 +178,7 @@ while True:
     hgt, pos = shelf(t, M)
     if hgt <= 1: break
     t *= .99
+    if t < 1e-6: raise RuntimeError("lightmap packer cannot fit %d islands at %d px" % (len(isl), RES))
 for it, (px, py) in zip(order, pos):
     faces, uvl, u0, v0, k, w, h, rot = it
     sx = max(w * t, MINPX) / max(w, 1e-9) * k; sy = max(h * t, MINPX) / max(h, 1e-9) * k
