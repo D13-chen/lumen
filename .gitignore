@@ -7,3 +7,10 @@ calibration/_*.html
 __pycache__/
 *.pyc
 _handover/
+
+# night scene: large sources/bake outputs
+night/src/tex/
+night/src/*.blend
+night/src/*.blend1
+night/bake/
+night/web/assets/

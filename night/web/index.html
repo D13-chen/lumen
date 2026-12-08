@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>雨夜的閣樓</title>
+<meta name="claude:search" content="A short first-person 3D puzzle game set in a rainy-night attic. Light an oil lamp, read a note, decode Morse beeps from an old radio, open a combination chest and unlock a trapdoor. Moonlight through a skylight, rain on glass, thunder; plays with mouse and keyboard or touch controls.">
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;color:#e8e0d0;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+  canvas{display:block}
+  #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 55%,rgba(0,0,0,.55) 100%)}
+  #grain{position:fixed;inset:-50%;width:200%;height:200%;pointer-events:none;opacity:.07;mix-blend-mode:overlay;animation:gr .5s steps(4) infinite}
+  @keyframes gr{0%{transform:translate(0,0)}25%{transform:translate(-3%,2%)}50%{transform:translate(2%,-3%)}75%{transform:translate(-1%,3%)}}
+  #black{position:fixed;inset:0;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 2.5s;z-index:20;cursor:pointer}
+  #black h1{font-weight:400;letter-spacing:.5em;font-size:28px;margin:0 0 .4em .5em;opacity:.9}
+  #black p{opacity:.55;font-size:14px;letter-spacing:.2em;margin:.3em}
+  #black .go{margin-top:2.2em;font-size:15px;letter-spacing:.3em;opacity:.8;animation:pulse 2.4s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.3}}
+  #load{position:absolute;bottom:12%;width:160px;height:1px;background:#222}
+  #load i{display:block;height:100%;width:0;background:#a98;transition:width .3s}
+  #sub{position:fixed;left:0;right:0;bottom:12%;text-align:center;font-size:18px;letter-spacing:.12em;text-shadow:0 0 8px #000,0 0 3px #000;
+    opacity:0;transition:opacity 1.2s;pointer-events:none;padding:0 8%;z-index:5}
+  #goal{position:fixed;left:18px;top:14px;font-size:13px;opacity:.55;letter-spacing:.12em;text-shadow:0 0 4px #000;pointer-events:none;z-index:5}
+  #inv{position:fixed;left:16px;top:38px;font-size:13px;opacity:.8;pointer-events:none;z-index:5}
+  #morse{position:fixed;left:0;right:0;top:18%;text-align:center;font:600 22px/1 Consolas,monospace;letter-spacing:.15em;color:#ffd9a0;
+    text-shadow:0 0 10px rgba(255,170,80,.7);opacity:0;transition:opacity .4s;pointer-events:none;z-index:5}
+  #dot{position:fixed;left:50%;top:50%;width:4px;height:4px;margin:-2px;border-radius:50%;background:rgba(255,255,255,.45);pointer-events:none;z-index:5}
+  #act{position:fixed;right:max(22px,env(safe-area-inset-right));top:50%;transform:translateY(-50%) scale(.85);width:84px;height:84px;border-radius:50%;
+    background:rgba(20,16,12,.55);border:2px solid rgba(255,236,200,.75);display:flex;align-items:center;justify-content:center;opacity:0;
+    transition:opacity .2s,transform .2s;z-index:6;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #act.on{opacity:1;transform:translateY(-50%) scale(1)}
+  #act svg{width:44px;height:44px}
+  #act b{position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:6px;background:#e8dcc4;color:#221;font:700 15px/26px sans-serif;text-align:center}
+  #act span{position:absolute;top:96px;white-space:nowrap;font-size:15px;letter-spacing:.1em;text-shadow:0 0 6px #000}
+  body.touch #act b{display:none}
+  #ov{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;z-index:10;flex-direction:column}
+  #ov img{max-width:86vw;max-height:78vh;box-shadow:0 10px 50px #000;transform:rotate(-1.2deg)}
+  #ov .close{margin-top:18px;opacity:.6;font-size:14px;letter-spacing:.2em}
+  #lock{display:none;flex-direction:column;align-items:center;gap:20px}
+  #lock .row{display:flex;gap:14px}
+  #lock .wheel{display:flex;flex-direction:column;align-items:center;gap:6px}
+  #lock .wheel button{width:62px;height:40px;font-size:20px;background:#2a2118;color:#e8dcc4;border:1px solid #6b5238;border-radius:6px}
+  #lock .wheel div{width:62px;height:74px;background:linear-gradient(#1a140e,#4a3a28 50%,#1a140e);border:2px solid #8a6a40;border-radius:6px;
+    font:700 44px/74px 'Palatino Linotype','Book Antiqua',Palatino,'Times New Roman',serif;font-variant-numeric:lining-nums;text-align:center;color:#f0e0c0}
+  #lock .ok{padding:10px 40px;font-size:18px;letter-spacing:.3em;background:#5a3e22;color:#f4e6cc;border:1px solid #a88050;border-radius:6px}
+  #lock.shake{animation:sh .35s}
+  @keyframes sh{20%{transform:translateX(-10px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
+  #joy{position:fixed;left:max(26px,env(safe-area-inset-left));bottom:max(26px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;
+    border:2px solid rgba(255,240,220,.25);display:none;z-index:6}
+  #joy i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,240,220,.25)}
+  body.touch #joy{display:block}
+  #end{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 3s;z-index:15;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #end h2{font-weight:400;letter-spacing:.8em;font-size:30px;margin:0 0 1em .8em}
+  #end p{opacity:.55;letter-spacing:.2em;font-size:14px}
+  #end button{margin-top:2em;background:none;color:#cbb;border:1px solid #665;padding:8px 26px;letter-spacing:.3em;font-size:14px;cursor:pointer}
+  #hint{position:fixed;right:18px;bottom:14px;font-size:12px;opacity:.35;letter-spacing:.1em;z-index:5;pointer-events:none}
+  body.touch #hint{display:none}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="vig"></div><canvas id="grain"></canvas>
+<div id="goal"></div><div id="inv"></div><div id="morse"></div><div id="dot"></div><div id="sub"></div>
+<div id="hint">WASD 移動　滑鼠 看　E 互動</div>
+<div id="act"><svg viewBox="0 0 24 24" fill="none" stroke="#f3e7d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0V12"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0V12"/>
+  <path d="M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2c-2.2 0-3.6-.8-4.7-2.2L4.5 16.5a1.6 1.6 0 0 1 2.5-2L8 15.5"/></svg><b>E</b><span></span></div>
+<div id="joy"><i></i></div>
+<div id="ov"><img id="ovimg" alt=""><div id="lock"><div class="row"></div><button class="ok">轉開</button></div><div class="close">點一下關閉</div></div>
+<div id="end"><h2>待續</h2><p>活門下面，有光。</p><button onclick="location.reload()">再玩一次</button></div>
+<div id="black"><h1>雨夜的閣樓</h1><p>建議戴上耳機</p><div class="go" id="go">載入中…</div><div id="load"><i></i></div></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const $ = s => document.querySelector(s);
+const dbg = document.createElement('pre'); dbg.style.cssText = 'position:fixed;left:6px;top:40px;z-index:99;color:#f99;font:11px monospace;margin:0;pointer-events:none;white-space:pre-wrap;max-width:95vw';
+document.body.appendChild(dbg); const D = m => { if (/[?&]debug/.test(location.search) || D.on) dbg.textContent += m + String.fromCharCode(10); };
+const fail = m => { D.on = true; D('ERR ' + m); const g = $('#black p'); if (g) { g.textContent = '載入失敗：' + m; g.style.color = '#f88'; g.style.opacity = 1; } };
+THREE.DefaultLoadingManager.onError = u => fail('load ' + u);
+let nDone = 0; THREE.DefaultLoadingManager.onProgress = (u, a, b) => { nDone = a; $('#go').textContent = '載入中… ' + a + ' / ' + b; };
+addEventListener('error', e => fail(e.message || (e.target && (e.target.src || e.target.href)) || 'error'), true);
+addEventListener('unhandledrejection', e => { const m = String(e.reason && (e.reason.message || e.reason)); if (!/pointer lock/i.test(m)) fail(m); });
+const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+if (TOUCH) document.body.classList.add('touch');
+const B = (x, y, z) => new THREE.Vector3(x, z, -y);           // Blender (z up) -> three (y up)
+const W2 = 2.2, L2 = 3.0, KNEE = .9, WALL = .2;
+const roofZ = x => KNEE + (W2 - Math.abs(x));
+
+// ------------------------------------------------------------------ renderer
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000);
+const camera = new THREE.PerspectiveCamera(TOUCH ? 72 : 66, innerWidth / innerHeight, .03, 80);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+// grain texture
+{ const c = $('#grain'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256);
+  for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; } g.putImageData(d, 0, 0); }
+
+// ------------------------------------------------------------------ shared lighting state
+const U = { kMoon: { value: 1 }, kLamp: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uTrap: { value: 0 }, trapP: { value: B(-.7, -2.0, -.15) } };
+const EXPO = { base: 14 };
+
+// ------------------------------------------------------------------ load
+const prog = $('#load i'); let loaded = 0; const TOTAL = 4;
+const tick = () => { loaded++; prog.style.width = (loaded / TOTAL * 100) + '%'; };
+const texLoader = new THREE.TextureLoader();
+const loadLM = url => new Promise(r => texLoader.load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
+  t.minFilter = THREE.LinearMipmapLinearFilter; tick(); r(t); }));
+// the artifact host's CSP blocks fetch() of data: URIs, so the embedded buffer is decoded here and handed over as a GLB
+async function loadAttic() {
+  const js = await (await fetch('assets/attic.json')).json();
+  const b64 = js.buffers[0].uri.split(',')[1], bin = atob(b64), n = bin.length, buf = new Uint8Array((n + 3) & ~3);
+  for (let i = 0; i < n; i++) buf[i] = bin.charCodeAt(i);
+  delete js.buffers[0].uri;
+  let jb = new TextEncoder().encode(JSON.stringify(js)); const pad = (4 - jb.length % 4) % 4;
+  if (pad) { const t = new Uint8Array(jb.length + pad); t.set(jb); t.fill(32, jb.length); jb = t; }
+  const glb = new Uint8Array(12 + 8 + jb.length + 8 + buf.length), dv = new DataView(glb.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, glb.length, true);
+  dv.setUint32(12, jb.length, true); dv.setUint32(16, 0x4E4F534A, true); glb.set(jb, 20);
+  dv.setUint32(20 + jb.length, buf.length, true); dv.setUint32(24 + jb.length, 0x004E4942, true); glb.set(buf, 28 + jb.length);
+  const g = await new Promise((r, e) => new GLTFLoader().parse(glb.buffer, 'assets/', r, err => e(new Error('attic ' + (err && err.message || err)))));
+  tick(); return g;
+}
+const [meta, lmMoon, lmLamp, gltf] = await Promise.all([
+  fetch('assets/lm.json').then(r => r.json()).then(j => (tick(), j)),
+  loadLM('assets/lm_moon.png'), loadLM('assets/lm_lamp.png'),
+  loadAttic(),
+]);
+
+const VS = `varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
+  void main(){ vUv = uv; vUv1 = uv1; vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const FS = `uniform sampler2D map; uniform float hasMap; uniform vec3 color; uniform sampler2D lmA, lmB; uniform float sA, sB, kMoon, kLamp, uFlash, cut, emis, alpha, uTrap, sat; uniform vec3 trapP;
+  varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
+  void main(){
+    vec4 al = hasMap > .5 ? texture2D(map, vUv) : vec4(1.);
+    al.rgb = mix(vec3(dot(al.rgb, vec3(.3, .55, .15))), al.rgb, sat) * color; if (al.a < cut) discard;
+    vec3 m = pow(texture2D(lmA, vUv1).rgb, vec3(2.2)) * sA;
+    vec3 l = pow(texture2D(lmB, vUv1).rgb, vec3(2.2)) * sB;
+    vec3 td = vW - trapP; float tr = uTrap * .06 / (.02 + dot(td, td)) * (.25 + .75 * smoothstep(0., .8, vW.y));
+    vec3 c = al.rgb * (m * kMoon * (1. + uFlash * 5.) + l * kLamp + vec3(1., .62, .3) * tr) + al.rgb * emis * kLamp;
+    gl_FragColor = vec4(c, alpha < 1. ? alpha : 1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+const mats = new Map();
+function bakedMat(src) {
+  if (mats.has(src)) return mats.get(src);
+  const OVR = { quilt: [.24, .15, .13] }, SAT = { quilt: .6 };  // look tweaks that need no re-bake (the bake is lighting only)
+  const tv = OVR[src.name] || (src.userData && src.userData.tint);
+  const tint = tv ? new THREE.Color(...tv) : new THREE.Color(1, 1, 1);
+  const col = src.color ? src.color.clone().multiply(tint) : tint;
+  const name = (src.name || '').toLowerCase();
+  const glass = name.includes('glass');
+  const m = new THREE.ShaderMaterial({
+    vertexShader: VS, fragmentShader: FS, side: src.side,
+    transparent: glass, depthWrite: !glass,
+    uniforms: { map: { value: src.map || null }, hasMap: { value: src.map ? 1 : 0 }, color: { value: col },
+      lmA: { value: lmMoon }, lmB: { value: lmLamp }, sA: { value: meta.moon }, sB: { value: meta.lamp },
+      kMoon: U.kMoon, kLamp: U.kLamp, uFlash: U.uFlash, uTrap: U.uTrap, trapP: U.trapP,
+      cut: { value: (src.alphaTest > 0 || src.transparent) && !glass ? .5 : -1 },
+      emis: { value: name.includes('flame') ? 8 : 0 }, sat: { value: SAT[src.name] ?? 1 }, alpha: { value: glass ? .22 : 1 } },
+  });
+  mats.set(src, m); return m;
+}
+const room = gltf.scene; const byName = {};
+room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material); if (fl) o.visible = false; } byName[o.name] = o; });
+scene.add(room);
+
+// ------------------------------------------------------------------ sky, rain glass, beams
+const sky = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 16), new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, uniforms: { uTime: U.uTime, uFlash: U.uFlash },
+  vertexShader: `varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform float uTime, uFlash; varying vec3 vD;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+    float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p*=2.03; a*=.5; } return s; }
+    void main(){ vec2 p = vD.xz / (abs(vD.y) + .6) * 1.3 + vec2(uTime*.02, uTime*.01);
+      float c = fbm(p); vec3 base = mix(vec3(.010,.016,.030), vec3(.05,.065,.10), smoothstep(.35,.8,c));
+      base += vec3(.6,.7,1.) * uFlash * (.6 + c) * 2.;
+      gl_FragColor = vec4(base * .09, 1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }` }));
+scene.add(sky);
+
+const glassMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { uTime: U.uTime, uFlash: U.uFlash, kLamp: U.kLamp, slope: { value: 0 } },
+  vertexShader: `varying vec2 vP; uniform float slope; void main(){ vP = uv * vec2(1.,1.); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform float uTime, uFlash, kLamp, slope; varying vec2 vP;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
+    float drops(vec2 uv, float t, float sc){
+      vec2 g = uv * sc; vec2 id = floor(g); vec2 f = fract(g) - .5;
+      float r = h(id); float s = 0.;
+      vec2 c = vec2(h(id+3.1)-.5, h(id+7.7)-.5) * .5;
+      float rad = .08 + .14 * r;
+      s += smoothstep(rad, rad*.6, length(f - c)) * step(.35, r);
+      return s; }
+    float runs(vec2 uv, float t){
+      float col = floor(uv.x * 14.); float r = h(vec2(col, 1.));
+      float sp = mix(.15, .5, r) * (slope > .5 ? .6 : 1.);
+      float y = fract(uv.y * .7 + t * sp + r * 7.);
+      float x = fract(uv.x * 14.) - .5 + sin(uv.y * 20. + r * 6.) * .08;
+      float head = smoothstep(.12, .05, length(vec2(x * 1.4, (y - .5) * 3.)));
+      float trail = smoothstep(.05, .0, abs(x)) * smoothstep(.5, .9, y) * .5;
+      return (head + trail) * step(.55, r); }
+    void main(){
+      float t = uTime;
+      float d = drops(vP, t, 26.) + drops(vP + 3.7, t, 41.) * .7 + runs(vP, t);
+      vec3 tint = mix(vec3(.35,.45,.7), vec3(1.,.62,.3), kLamp * .6);
+      float a = .05 + d * (.35 + uFlash * .5);
+      gl_FragColor = vec4(tint * (.25 + uFlash * 2.) * (1. + d * 2.), a);
+    }` });
+function quad(a, b, c, d) { const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([...a.toArray(), ...b.toArray(), ...c.toArray(), ...d.toArray()], 3));
+  const w = a.distanceTo(b), hgt = a.distanceTo(d);
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, w, 0, w, hgt, 0, hgt], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; }
+const winGlass = new THREE.Mesh(quad(B(-.45, L2 + .1, .95), B(.45, L2 + .1, .95), B(.45, L2 + .1, 2.05), B(-.45, L2 + .1, 2.05)), glassMat);
+scene.add(winGlass);
+const k = Math.SQRT1_2;
+const slopePt = (s, d, y, off) => B(s * (W2 - d * k) + s * off * k, y, KNEE + d * k + off * k);
+const SKY_Y = [-.86, .26], SKY_S = [.75, 1.75];
+const skyGlassM = glassMat.clone(); skyGlassM.uniforms = { ...glassMat.uniforms, slope: { value: 1 } };
+const sg = [slopePt(-1, SKY_S[0], SKY_Y[0], .12), slopePt(-1, SKY_S[0], SKY_Y[1], .12), slopePt(-1, SKY_S[1], SKY_Y[1], .12), slopePt(-1, SKY_S[1], SKY_Y[0], .12)];
+scene.add(new THREE.Mesh(quad(sg[0], sg[1], sg[2], sg[3]), skyGlassM));
+
+// moonbeam through the skylight: a prism along the sun direction, additive
+const MOON = new THREE.Vector3(.876, -.458, -.149).normalize();
+{ const inner = [slopePt(-1, SKY_S[0], SKY_Y[0], 0), slopePt(-1, SKY_S[0], SKY_Y[1], 0), slopePt(-1, SKY_S[1], SKY_Y[1], 0), slopePt(-1, SKY_S[1], SKY_Y[0], 0)];
+  const L = 3.2, pos = [], len = [];
+  const far = inner.map(p => p.clone().addScaledVector(MOON, L));
+  const V = [...inner, ...far];
+  const F = [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]];
+  for (const f of F) for (const [a, b, c] of [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]) for (const i of [a, b, c]) { pos.push(...V[i].toArray()); len.push(i < 4 ? 0 : 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('t', new THREE.Float32BufferAttribute(len, 1));
+  const beam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uTime: U.uTime, uFlash: U.uFlash, kLamp: U.kLamp },
+    vertexShader: `attribute float t; varying float vT; varying vec3 vW; void main(){ vT = t; vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform float uTime, uFlash, kLamp; varying float vT; varying vec3 vW;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(12.9,78.2,37.7))) * 43758.5); }
+      void main(){ float f = (1. - vT) * smoothstep(0., .15, vT) * (vW.y > .02 ? 1. : 0.);
+        float n = .8 + .2 * sin(vW.x * 6. + uTime * .3) * sin(vW.z * 5. - uTime * .2);
+        gl_FragColor = vec4(vec3(.32,.42,.75) * f * n * (.035 + uFlash * .25) * (1. - kLamp * .45), 1.); }` }));
+  beam.renderOrder = 5; scene.add(beam);
+  // dust in the beam
+  const N = 260, dp = new Float32Array(N * 3), seed = new Float32Array(N);
+  for (let i = 0; i < N; i++) { const a = Math.random(), b = Math.random(), c = Math.random();
+    const p = inner[0].clone().lerp(inner[1], a).lerp(inner[3].clone().lerp(inner[2], a), b).addScaledVector(MOON, c * 2.6);
+    dp.set(p.toArray(), i * 3); seed[i] = Math.random(); }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3)); dg.setAttribute('s', new THREE.BufferAttribute(seed, 1));
+  const dust = new THREE.Points(dg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: U.uTime, px: { value: renderer.getPixelRatio() } },
+    vertexShader: `attribute float s; uniform float uTime, px; varying float vA; void main(){
+      vec3 p = position + vec3(sin(uTime*.13+s*40.)*.05, sin(uTime*.09+s*23.)*.04 - mod(uTime*.004+s, .1), cos(uTime*.11+s*17.)*.05);
+      vec4 mv = modelViewMatrix * vec4(p,1.); gl_Position = projectionMatrix * mv; gl_PointSize = px * (1.2 + s * 1.6) * 2.2 / -mv.z;
+      vA = .35 + .65 * abs(sin(uTime * (.3 + s) + s * 9.)); }`,
+    fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(.55,.65,1.) * vA * smoothstep(.5,.0,d) * .5, 1.); }` }));
+  scene.add(dust);
+}
+
+// rain outside the window
+{ const N = 500, p = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) { const x = (Math.random() - .5) * 6, y = L2 + .6 + Math.random() * 5, z = Math.random() * 5 - .5;
+    const a = B(x, y, z), b = B(x + .02, y, z - .35); p.set([...a.toArray(), ...b.toArray()], i * 6); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const rain = new THREE.LineSegments(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: U.uTime, uFlash: U.uFlash },
+    vertexShader: `uniform float uTime; varying float vA; void main(){ vec3 q = position; float o = fract(sin(float(gl_VertexID/2)*12.9)*437.5);
+      q.y = mod(q.y - uTime * 7. - o * 5. + 1., 5.5) - 1.; vA = .5 + o * .5; gl_Position = projectionMatrix * modelViewMatrix * vec4(q,1.); }`,
+    fragmentShader: `uniform float uFlash; varying float vA; void main(){ gl_FragColor = vec4(vec3(.35,.42,.6) * vA * (.18 + uFlash * 1.5), 1.); }` }));
+  scene.add(rain);
+}
+
+// flame glow
+const LAMP_P = B(.42, L2 - .26, 1.235);
+const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,220,160,1)'); r.addColorStop(.15, 'rgba(255,160,70,.55)'); r.addColorStop(1, 'rgba(255,120,40,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false }));
+glow.position.copy(LAMP_P); glow.scale.setScalar(.5); scene.add(glow);
+const flameTex = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d');
+  g.translate(32, 0); g.beginPath(); g.moveTo(0, 6); g.bezierCurveTo(22, 50, 26, 92, 0, 122); g.bezierCurveTo(-26, 92, -22, 50, 0, 6); g.closePath();
+  const r = g.createRadialGradient(0, 92, 2, 0, 80, 70); r.addColorStop(0, 'rgba(255,250,225,1)'); r.addColorStop(.35, 'rgba(255,200,110,.95)'); r.addColorStop(1, 'rgba(255,110,30,0)');
+  g.fillStyle = r; g.filter = 'blur(2px)'; g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false, color: 0xffe0a0 }));
+flame.position.copy(LAMP_P).add(new THREE.Vector3(0, .012, 0)); flame.scale.set(.02, .045, 1); flame.center.set(.5, .15); scene.add(flame);
+
+// ------------------------------------------------------------------ chest lid, trapdoor, key
+function pivotAt(objs, pivotWorld) {
+  const g = new THREE.Group(); g.position.copy(pivotWorld); scene.add(g);
+  for (const o of objs) { if (!o) continue; o.updateWorldMatrix(true, false); const m = o.matrixWorld.clone(); g.attach(o); o.matrixWorld.copy(m); }
+  return g;
+}
+const lid = byName['treasure_chest_lid'];
+const lidBox = new THREE.Box3().setFromObject(lid);
+const lidPivot = pivotAt([lid], new THREE.Vector3(lidBox.min.x + .03, lidBox.min.y + .02, (lidBox.min.z + lidBox.max.z) / 2));
+const trap = byName['int_trapdoor'], ring = byName['int_trapring'] || byName['Torus'];
+const trapBox = new THREE.Box3().setFromObject(trap);
+const trapPivot = pivotAt([trap, ring], new THREE.Vector3((trapBox.min.x + trapBox.max.x) / 2, trapBox.max.y, trapBox.max.z));
+const chestBox = new THREE.Box3(); { const bb = byName['treasure_chest_bottom'] || null; }
+const keyM = new THREE.MeshBasicMaterial({ color: 0x3a2a10 });
+const key = new THREE.Group();
+{ const ringK = new THREE.Mesh(new THREE.TorusGeometry(.018, .005, 8, 20), keyM); const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.004, .004, .07, 8), keyM);
+  shaft.rotation.z = Math.PI / 2; shaft.position.x = .052; const bit = new THREE.Mesh(new THREE.BoxGeometry(.012, .016, .004), keyM); bit.position.set(.08, -.009, 0);
+  key.add(ringK, shaft, bit); key.rotation.x = -Math.PI / 2; key.position.copy(B(-1.5, -.55, .22)); key.visible = false; scene.add(key); }
+// light from below the trapdoor (shown when it opens)
+const under = new THREE.Mesh(new THREE.PlaneGeometry(trapBox.max.x - trapBox.min.x, trapBox.max.z - trapBox.min.z), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { o: { value: 0 }, uTime: U.uTime }, toneMapped: false,
+  vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform float o, uTime; varying vec2 vU; void main(){ vec2 d = abs(vU - .5) * 2.; float e = max(d.x, d.y);
+    float fl = .9 + .1 * sin(uTime * 9.) * sin(uTime * 5.3);
+    vec3 c = vec3(1.,.66,.32) * 1.5 * fl * (1. - smoothstep(.1, 1.05, e)) * (.75 + .25 * step(.5, fract(vU.y * 5.5)) * step(abs(vU.x - .5), .3)) + vec3(.02,.01,.0);
+    gl_FragColor = vec4(c * o, o); }` }));
+under.rotation.x = -Math.PI / 2; under.position.set((trapBox.min.x + trapBox.max.x) / 2, .004, (trapBox.min.z + trapBox.max.z) / 2); under.renderOrder = 2;
+under.visible = false; scene.add(under);
+const upGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false }));
+upGlow.position.copy(under.position).add(new THREE.Vector3(0, .25, 0)); upGlow.scale.setScalar(2.2); scene.add(upGlow);
+
+// ------------------------------------------------------------------ audio (all synthesized)
+let AC = null, master, rainG, radioG, staticG;
+function noiseBuf(sec, brown) { const n = AC.sampleRate * sec, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); let l = 0;
+  for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (brown) { l = (l + .02 * w) / 1.02; d[i] = l * 3.5; } else d[i] = w; } return b; }
+function loopNoise(brown, type, f, q, gain, dest) { const s = AC.createBufferSource(); s.buffer = noiseBuf(4, brown); s.loop = true;
+  const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = AC.createGain(); g.gain.value = gain;
+  s.connect(fl).connect(g).connect(dest); s.start(); return g; }
+function burst(dur, type, f, q, gain, when = 0, fEnd, brown) { const t = AC.currentTime + when; const s = AC.createBufferSource(); s.buffer = noiseBuf(dur + .1, brown);
+  const fl = AC.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); if (fEnd) fl.frequency.exponentialRampToValueAtTime(fEnd, t + dur); fl.Q.value = q;
+  const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(.02, dur * .2)); g.gain.exponentialRampToValueAtTime(.0005, t + dur);
+  s.connect(fl).connect(g).connect(master); s.start(t); s.stop(t + dur + .1); }
+function tone(f, dur, gain, when = 0, type = 'sine', dest) { const t = AC.currentTime + when; const o = AC.createOscillator(); o.type = type; o.frequency.value = f;
+  const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .006); g.gain.setValueAtTime(gain, t + dur - .006); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(g).connect(dest || master); o.start(t); o.stop(t + dur + .02); }
+function startAudio() {
+  AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = .9; master.connect(AC.destination);
+  rainG = AC.createGain(); rainG.gain.value = 0; rainG.connect(master); rainG.gain.linearRampToValueAtTime(1, AC.currentTime + 4);
+  loopNoise(true, 'lowpass', 500, .5, .55, rainG);        // roof rumble
+  loopNoise(false, 'bandpass', 2400, .5, .05, rainG);     // hiss
+  loopNoise(false, 'highpass', 6000, .7, .018, rainG);    // fine spray
+  radioG = AC.createGain(); radioG.gain.value = 0; radioG.connect(master);
+  staticG = loopNoise(false, 'bandpass', 1800, .8, 0, radioG);
+  (function drip() { if (AC) { const f = 1800 + Math.random() * 2600; tone(f, .03 + Math.random() * .03, .015 + Math.random() * .02, 0, 'sine', rainG); }
+    setTimeout(drip, 40 + Math.random() * 260); })();
+}
+const sfx = {
+  step() { if (!AC) return; burst(.09, 'lowpass', 180 + Math.random() * 60, 1, .5, 0, 90, true); if (Math.random() < .12) creak(.25 + Math.random() * .2, .05); },
+  strike() { if (!AC) return; burst(.12, 'highpass', 2500, .7, .35); burst(.5, 'bandpass', 900, .6, .25, .08, 300); burst(1.2, 'lowpass', 400, .5, .15, .15, 150, true); },
+  click() { if (!AC) return; burst(.03, 'bandpass', 3000, 3, .4); },
+  tick() { if (!AC) return; burst(.02, 'bandpass', 4200, 6, .25); },
+  paper() { if (!AC) return; burst(.35, 'bandpass', 3500, .5, .12, 0, 2000); burst(.2, 'highpass', 5000, .5, .06, .15); },
+  thud() { if (!AC) return; burst(.4, 'lowpass', 160, 1, .9, 0, 60, true); },
+  thunder(dist) { if (!AC) return; const d = .8 + dist * 2.2; burst(.15, 'highpass', 1200, .5, .25 / (1 + dist), d - .6);
+    burst(3.5 + dist * 2, 'lowpass', 300, .7, 1.6 / (1 + dist * .5), d, 50, true); burst(2.5, 'lowpass', 120, .5, 1.2, d + .3, 40, true); },
+  chime() { if (!AC) return; [523, 659, 784, 1046].forEach((f, i) => tone(f, 1.6, .05, i * .09, 'triangle')); },
+};
+function creak(dur, gain, f0 = 160) { if (!AC) return; const t = AC.currentTime; const o = AC.createOscillator(); o.type = 'sawtooth';
+  o.frequency.setValueAtTime(f0, t); for (let i = 1; i < 8; i++) o.frequency.linearRampToValueAtTime(f0 * (.8 + Math.random() * .6), t + dur * i / 8);
+  const fl = AC.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 900; fl.Q.value = 4;
+  const g = AC.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + .05); g.gain.linearRampToValueAtTime(0, t + dur);
+  o.connect(fl).connect(g).connect(master); o.start(t); o.stop(t + dur + .05); }
+
+// radio: Morse 4 0 7, looped
+const CODE = { 4: '....-', 0: '-----', 7: '--...' }, DIGITS = [4, 0, 7], UNIT = .11;
+let radioOn = false, radioTimer = null, morseVis = '';
+function playMorse() {
+  if (!radioOn) return; let t = .4; const marks = [];
+  DIGITS.forEach((d, di) => { for (const ch of CODE[d]) { const len = ch === '.' ? UNIT : UNIT * 3; marks.push([t, ch, di]); tone(660, len, .22, t, 'sine', radioG); t += len + UNIT; } t += UNIT * 4; });
+  const t0 = performance.now(); morseVis = ''; $('#morse').style.opacity = 1;
+  marks.forEach(([tt, ch, di], i) => setTimeout(() => { if (!radioOn) return;
+    const prev = marks[i - 1]; morseVis += (prev && prev[2] !== di ? '　　' : '') + (ch === '.' ? '•' : '━'); $('#morse').textContent = morseVis; }, tt * 1000));
+  radioTimer = setTimeout(() => { morseVis = ''; $('#morse').textContent = ''; playMorse(); }, (t + 2.6) * 1000);
+}
+function setRadio(on) { radioOn = on; clearTimeout(radioTimer); $('#morse').textContent = ''; $('#morse').style.opacity = on ? 1 : 0;
+  if (AC) { radioG.gain.cancelScheduledValues(AC.currentTime); radioG.gain.linearRampToValueAtTime(on ? 1 : 0, AC.currentTime + .3); staticG.gain.value = on ? .05 : 0; }
+  if (on) playMorse(); }
+
+// ------------------------------------------------------------------ game state & interactions
+const S = { lamp: false, note: false, chart: false, radio: false, open: false, key: false, trap: false, end: false };
+let lampT = 0, lidT = 0, trapT = 0;
+const sub = (txt, ms = 4200) => { const e = $('#sub'); e.textContent = txt; e.style.opacity = 1; clearTimeout(sub.t); sub.t = setTimeout(() => e.style.opacity = 0, ms); };
+function goal() { $('#goal').textContent = !S.lamp ? '點亮書桌上的油燈' : !S.note ? '看看桌上的紙條' : !S.open ? '打開寶箱（三位數密碼）' : !S.key ? '拿起寶箱裡的東西' : !S.trap ? '找到鑰匙孔' : '';
+  $('#inv').textContent = S.key ? '🗝 舊鑰匙' : ''; }
+const ITEMS = [
+  { p: B(.42, L2 - .26, 1.08), r: .22, label: () => S.lamp ? '' : '點亮油燈', act() { S.lamp = true; sfx.strike(); sub('火柴擦亮了。燈芯慢慢吃進火。', 3500); setTimeout(() => sub('桌上有張紙條。', 3000), 3800); goal(); } },
+  { p: B(.03, L2 - .4, .86), r: .16, label: () => '看紙條', act() { S.note = true; sfx.paper(); showImg('assets/note.png'); goal(); } },
+  { p: B(-.8, L2 - .01, 1.36), r: .22, label: () => '看牆上的表', act() { S.chart = true; sfx.paper(); showImg('assets/morse.png'); } },
+  { p: B(-.33, L2 - .32, 1.0), r: .26, label: () => radioOn ? '關掉收音機' : '打開收音機', act() { sfx.click(); setRadio(!radioOn);
+      if (radioOn && !S.radio) { S.radio = true; setTimeout(() => sub('雜訊裡，有規律的嗶聲……', 3500), 600); } } },
+  { p: B(-1.5, -.55, .5), r: .38, label: () => S.open ? '' : '打開寶箱', act() { if (S.open) return; showLock(); } },
+  { p: B(-1.5, -.55, .25), r: .2, label: () => S.open && !S.key && lidT > .9 ? '拿起鑰匙' : '', act() { S.key = true; key.visible = false; sfx.chime(); sub('一把很舊的鑰匙。地板上……好像有個鑰匙孔。', 4200); goal(); } },
+  { p: B(-.7, -2.0, .05), r: .42, label: () => S.trap ? '' : (S.key ? '用鑰匙打開活門' : '地板上的活門'), act() {
+      if (!S.key) { sfx.thud(); sub('拉不動。鐵環旁邊有個鑰匙孔。', 3000); return; }
+      S.trap = true; sfx.click(); setTimeout(() => creak(2.2, .12, 120), 300); under.visible = true; goal(); setRadio(false);
+      setTimeout(() => { S.end = true; $('#end').style.opacity = 1; $('#end').style.pointerEvents = 'auto'; if (document.pointerLockElement) document.exitPointerLock(); }, 7000); } },
+];
+let focus = null;
+function pickFocus() {
+  const f = new THREE.Vector3(); camera.getWorldDirection(f); let best = null, bs = 1e9;
+  for (const it of ITEMS) { const lb = it.label(); if (!lb) continue; const d = it.p.clone().sub(camera.position); const dist = d.length(); if (dist > 2.1) continue;
+    const ang = f.angleTo(d); const lim = Math.atan(it.r / dist) + .1; if (ang > lim) continue; const sc = ang / lim + dist * .2; if (sc < bs) { bs = sc; best = it; } }
+  focus = best; const a = $('#act'); a.classList.toggle('on', !!best && !overlay); if (best) a.querySelector('span').textContent = best.label();
+}
+function doAct() { if (focus && !overlay) focus.act(); }
+$('#act').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); doAct(); });
+
+// overlays
+let overlay = false; const ov = $('#ov');
+function showImg(src) { overlay = true; $('#ovimg').src = src; $('#ovimg').style.display = 'block'; $('#lock').style.display = 'none'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+const wheels = [0, 0, 0];
+{ const row = $('#lock .row'); wheels.forEach((_, i) => { const w = document.createElement('div'); w.className = 'wheel';
+    w.innerHTML = '<button>▲</button><div>0</div><button>▼</button>'; row.appendChild(w);
+    const [up, num, dn] = w.children; const set = d => { wheels[i] = (wheels[i] + d + 10) % 10; num.textContent = wheels[i]; sfx.tick(); };
+    up.onclick = e => { e.stopPropagation(); set(1); }; dn.onclick = e => { e.stopPropagation(); set(-1); }; });
+  $('#lock .ok').onclick = e => { e.stopPropagation(); if (wheels.join('') === DIGITS.join('')) { closeOv(); S.open = true; sfx.click(); setTimeout(() => creak(1.6, .1, 200), 200);
+      key.visible = true; sub('喀。鎖開了。', 2500); goal(); } else { sfx.thud(); const l = $('#lock'); l.classList.remove('shake'); void l.offsetWidth; l.classList.add('shake'); } };
+  $('#lock').addEventListener('click', e => e.stopPropagation()); }
+function showLock() { overlay = true; $('#ovimg').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function closeOv() { ov.style.display = 'none'; overlay = false; }
+ov.addEventListener('click', () => { closeOv(); if (!TOUCH && started) lockMouse(); });
+addEventListener('keydown', e => { if (overlay && /^[0-9]$/.test(e.key) && $('#lock').style.display === 'flex') { wheels.shift(); wheels.push(+e.key); [...$('#lock .row').children].forEach((w, i) => w.children[1].textContent = wheels[i]); sfx.tick(); }
+  if (overlay && (e.key === 'Escape' || (e.key === 'e' && $('#lock').style.display !== 'flex'))) closeOv(); else if (e.code === 'KeyE') doAct(); });
+
+// ------------------------------------------------------------------ player
+const P = { x: .3, z: 2.25, yaw: 0, pitch: -.05, eye: 1.55 };
+const keys = {}; addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
+const OB = [ // three-space AABBs [x0,x1,z0,z1] and circles [x,z,r]
+  [.86, 2.2, -.47, 1.56], [-.72, .72, -3.1, -2.38], [-.72, .72, 2.38, 3.1], [-1.8, -1.22, .05, 1.05], [.38, .87, 1.5, 2.0], [-2.2, -1.38, 1.95, 2.65],
+];
+const OC = [[-1.15, -1.55, .42], [.55, -1.05, .26], [-1.45, -.35, .2], [-1.25, -2.55, .3], [-1.72, -2.05, .2], [1.82, 2.35, .4]];
+function collide(nx, nz) {
+  const R = .22; nx = Math.max(-1.28, Math.min(1.28, nx)); nz = Math.max(-L2 + .25, Math.min(L2 - .25, nz));
+  for (const [x0, x1, z0, z1] of OB) { const cx = Math.max(x0, Math.min(x1, nx)), cz = Math.max(z0, Math.min(z1, nz)); const dx = nx - cx, dz = nz - cz, d = Math.hypot(dx, dz);
+    if (d < R) { if (d > 1e-5) { nx = cx + dx / d * R; nz = cz + dz / d * R; } } }
+  for (const [x, z, r] of OC) { const dx = nx - x, dz = nz - z, d = Math.hypot(dx, dz); if (d < r + R && d > 1e-5) { nx = x + dx / d * (r + R); nz = z + dz / d * (r + R); } }
+  return [nx, nz];
+}
+let started = false;
+// pointer lock where the host allows it; drag-to-look always works (the claude.ai frame refuses pointer lock)
+let lockOK = true;
+function lockMouse() { if (!lockOK) return; try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => { lockOK = false; $('#hint').textContent = 'WASD 移動　拖曳滑鼠 看　E 互動'; }); } catch (e) { lockOK = false; } }
+renderer.domElement.addEventListener('click', () => { if (started && !TOUCH && !overlay && !S.end) lockMouse(); });
+const drag = { on: false, x: 0, y: 0 };
+renderer.domElement.addEventListener('mousedown', e => { drag.on = true; drag.x = e.clientX; drag.y = e.clientY; });
+addEventListener('mouseup', () => drag.on = false);
+addEventListener('mousemove', e => { if (!drag.on || document.pointerLockElement || TOUCH || overlay) return;
+  P.yaw -= (e.clientX - drag.x) * .004; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - (e.clientY - drag.y) * .004)); drag.x = e.clientX; drag.y = e.clientY; });
+addEventListener('mousemove', e => { if (document.pointerLockElement !== renderer.domElement) return; P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - e.movementY * .0022)); });
+// touch: joystick + drag look
+const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 }, look = { id: null, x: 0, y: 0 };
+const jb = $('#joy'), jk = $('#joy i');
+addEventListener('touchstart', e => { if (!started || overlay || e.target.closest('#act')) return; for (const t of e.changedTouches) {
+  const r = jb.getBoundingClientRect();
+  if (joy.id === null && t.clientX < innerWidth * .4 && t.clientY > innerHeight * .45) { joy.id = t.identifier; joy.cx = r.left + r.width / 2; joy.cy = r.top + r.height / 2; joy.x = joy.y = 0; }
+  else if (look.id === null) { look.id = t.identifier; look.x = t.clientX; look.y = t.clientY; } } }, { passive: false });
+addEventListener('touchmove', e => { for (const t of e.changedTouches) {
+  if (t.identifier === joy.id) { let dx = t.clientX - joy.cx, dy = t.clientY - joy.cy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; }
+    joy.x = dx / m; joy.y = dy / m; jk.style.transform = `translate(${dx}px,${dy}px)`; }
+  else if (t.identifier === look.id) { P.yaw -= (t.clientX - look.x) * .0055; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - (t.clientY - look.y) * .0055)); look.x = t.clientX; look.y = t.clientY; } }
+  e.preventDefault(); }, { passive: false });
+const tend = e => { for (const t of e.changedTouches) { if (t.identifier === joy.id) { joy.id = null; joy.x = joy.y = 0; jk.style.transform = ''; } if (t.identifier === look.id) look.id = null; } };
+addEventListener('touchend', tend); addEventListener('touchcancel', tend);
+
+// ------------------------------------------------------------------ start
+$('#go').textContent = '點一下開始';
+camera.position.set(P.x, P.eye, P.z);
+let tStart = 0;
+$('#black').addEventListener('click', () => {
+  if (started) return; started = true; startAudio(); tStart = performance.now();
+  $('#black').style.opacity = 0; setTimeout(() => $('#black').style.display = 'none', 2600);
+  if (!TOUCH) lockMouse();
+  setTimeout(() => sub('雨下了一整夜。爺爺把這間閣樓留給了我。', 4500), 2200);
+  setTimeout(() => { if (!S.lamp) sub('好暗……書桌上好像有盞油燈。', 4000); goal(); }, 7200);
+  nextFlash = performance.now() + 9000;
+});
+
+// ------------------------------------------------------------------ loop
+let last = performance.now(), stepAcc = 0, nextFlash = Infinity, flashT = -10, flashDist = 0;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; const t = now / 1000; U.uTime.value = t;
+  // movement
+  if (started && !overlay && !S.end) {
+    let fx = 0, fz = 0; if (keys.KeyW || keys.ArrowUp) fz -= 1; if (keys.KeyS || keys.ArrowDown) fz += 1; if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
+    fx += joy.x; fz += joy.y; const m = Math.min(1, Math.hypot(fx, fz));
+    if (m > .05) { const sp = 1.35 * dt * m / Math.hypot(fx, fz); const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
+      const [nx, nz] = collide(P.x + (fx * c + fz * s) * sp, P.z + (-fx * s + fz * c) * sp); stepAcc += Math.hypot(nx - P.x, nz - P.z); P.x = nx; P.z = nz;
+      if (stepAcc > .62) { stepAcc = 0; sfx.step(); } }
+  }
+  const bob = Math.sin(stepAcc / .62 * Math.PI * 2) * .012;
+  camera.position.set(P.x, P.eye + bob, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  // lamp
+  lampT = S.lamp ? Math.min(1, lampT + dt / 2.2) : Math.max(0, lampT - dt / .4); const ease = lampT * lampT * (3 - 2 * lampT);
+  const fl = 1 + Math.sin(t * 13.1) * .025 + Math.sin(t * 7.3 + 1) * .03 + Math.sin(t * 23.7) * .015;
+  U.kLamp.value = ease * fl;
+  glow.material.opacity = ease * .55 * fl; glow.scale.setScalar(.42 + .04 * fl); flame.material.opacity = ease; flame.scale.set(.02 * fl, .045 * (2 - fl), 1);
+  // lightning
+  if (now > nextFlash) { flashT = t; flashDist = Math.random(); nextFlash = now + 16000 + Math.random() * 24000; sfx.thunder(flashDist); }
+  const ft = t - flashT; let fv = 0; if (ft < 1.2) fv = Math.max(0, (ft < .08 ? 1 : 0) + (ft > .18 && ft < .3 ? .7 : 0) + (ft > .3 ? Math.exp(-(ft - .3) * 6) * .5 : 0)) * (1 - flashDist * .6);
+  U.uFlash.value = fv;
+  // exposure: the moon-only room is lifted a little so it reads; the lamp brings it down to its real level
+  renderer.toneMappingExposure = EXPO.base;
+  // chest lid / trapdoor
+  if (S.open) lidT = Math.min(1, lidT + dt / 1.4); lidPivot.rotation.z = (lidT * lidT * (3 - 2 * lidT)) * 1.75;
+  if (S.trap) trapT = Math.min(1, trapT + dt / 2.4); const te = trapT * trapT * (3 - 2 * trapT); trapPivot.rotation.x = te * 1.9;
+  under.material.uniforms.o.value = te; upGlow.material.opacity = te * .5; U.uTrap.value = te * (.9 + .1 * Math.sin(t * 9) * Math.sin(t * 5.3));
+  if (key.visible) key.rotation.z = Math.sin(t * 1.3) * .05;
+  if (started) pickFocus();
+  renderer.render(scene, camera);
+}
+const loop = now => { frame(now); requestAnimationFrame(loop); };
+requestAnimationFrame(loop);
+// background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
+setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
+window.__night = { S, P, U, EXPO, scene, camera, renderer, ITEMS, setRadio, sfx, flash() { nextFlash = 0; } };
+</script>
+</body>
+</html>
