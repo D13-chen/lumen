@@ -41,7 +41,7 @@ body.intro #veil{display:block}
 #lids .lt{top:-10%;border-radius:0 0 50% 50%/0 0 45% 45%}
 #lids .lb{bottom:-10%;border-radius:50% 50% 0 0/45% 45% 0 0}
 #stage.walk #hud,#stage.walk.touch #joy{transition:opacity .9s ease}
-body.intro #stage.walk #hud,body.intro #stage.walk.touch #joy,body.intro #stage.walk #hint{opacity:0}
+body.intro #stage.walk #hud,body.intro #stage.walk.touch #joy,body.intro #stage.walk #hint,body.intro #stage.walk #act{opacity:0}
 body.intro #hud button{pointer-events:none}
 
 #boot{display:none}
@@ -57,7 +57,11 @@ body.boot #walkExit,body:not(.boot) #introReplay{display:none}
 #stage.walk #hint.on{opacity:1}
 #stage.walk canvas.hot{cursor:pointer}
 #toss,#dot,#act{display:none}
-#stage.walk.touch #act.on{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:84px;font:inherit;font-size:14px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.3);border-radius:10px;padding:10px 18px;cursor:pointer;touch-action:manipulation}
+#stage.walk #act.on{display:flex;align-items:center;gap:8px;position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);font:inherit;font-size:13px;letter-spacing:.06em;color:#f3ece0;background:rgba(20,16,12,.58);border:1px solid rgba(255,240,220,.28);border-radius:999px;padding:5px 14px 5px 6px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+#act kbd{font:inherit;font-size:11px;font-weight:600;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:rgba(255,245,230,.88);color:#1a130e}
+#stage.walk.touch #act.on{padding:11px 20px;font-size:15px}
+#stage.walk.touch #act kbd{display:none}
+#stage.walk #act.on:hover{background:rgba(40,32,24,.7)}
 #stage.walk.holding #toss{display:block;position:absolute;right:max(24px,env(safe-area-inset-right));bottom:28px;font:inherit;font-size:14px;color:#f3ece0;background:rgba(20,16,12,.55);border:1px solid rgba(255,240,220,.3);border-radius:10px;padding:10px 18px;cursor:pointer;touch-action:manipulation}
 #stage.walk #dot{display:block;position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:rgba(255,245,230,.55);box-shadow:0 0 2px rgba(0,0,0,.6);pointer-events:none}
 #stage.walk.touch #dot{display:none}
@@ -71,7 +75,7 @@ body.boot #walkExit,body:not(.boot) #introReplay{display:none}
 <main>
   <h1>第二輪・three.js 小範例</h1>
   <p class="sub" id="sub">夕陽從左側窗戶斜射進房間。切換光的形狀，看牆上的光影怎麼變。</p>
-  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="introReplay">重播開場</button><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><button id="act"></button><div id="fade"></div><div id="veil"></div><div id="lids"><i class="lt"></i><i class="lb"></i></div></div>
+  <div id="stage"><canvas id="c" width="640" height="800"></canvas><div id="hud"><span class="tip" id="tip"></span><button id="introReplay">重播開場</button><button id="walkFs">全螢幕</button><button id="walkExit">回到定格</button></div><div id="joy"><div id="knob"></div></div><div id="hint"></div><div id="dot"></div><button id="toss">丟出去</button><button id="act"><kbd>E</kbd><span id="actL"></span></button><div id="fade"></div><div id="veil"></div><div id="lids"><i class="lt"></i><i class="lb"></i></div></div>
   <div class="controls">
     <div class="row"><span class="lab">光的形狀</span>
       <div class="seg" data-k="mode"><button data-v="grid">窗格</button><button data-v="blinds">百葉窗</button><button data-v="leaves">樹葉</button></div></div>
@@ -1830,8 +1834,8 @@ const CURVE = {
   drawer: [.55, (s, to) => { const u = to ? s : 1 - s, f = u < .78 ? 1 - (1 - u / .78) ** 3 : 1 - .035 * Math.sin(Math.PI * (u - .78) / .22); return to ? f : 1 - f; }],
   door: [.9, (s, to) => { const u = to ? s : 1 - s, f = 1 - (1 - u) ** 4 * (1 + 4 * u); return to ? f : 1 - f; }],
 };
-// proximity hint: the interactive object (or a thing you can pick up) nearest the view centre, within 2.4 m and ~26 degrees, gets a small label
-// under it; while something is in hand the label sits at the bottom centre and says how to set it down
+// #95 action prompt: the interactive object (or a thing you can pick up) nearest the view centre, within 2.4 m and ~16 degrees, gets the faint rim
+// and a button just under the centre dot (E on a keyboard); the bottom label only carries messages and, in hand, how to turn or throw it
 let hintKey = '';
 const RIM = new THREE.ShaderMaterial({ uniforms: { uC: { value: new THREE.Color(1, .85, .65).multiplyScalar(.011) } }, transparent: true, depthWrite: false, // added light (the scene target is linear, ~.03 is white)
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
@@ -1846,22 +1850,21 @@ function hlSet(obj){
   for (const m of ms){ if (!m.isMesh || !m.geometry.attributes.normal) continue; const o = new THREE.Mesh(m.geometry, RIM); o.raycast = () => {}; o.userData.rim = true; o.renderOrder = 5; m.add(o); HL.ov.push(o); }
 }
 function updHint(){
-  const el = document.getElementById('hint'); let best = null, ba = .45, txt = '', bo = null;
+  const el = document.getElementById('hint'); let best = null, ba = .28, txt = '', bo = null;
   const on = WALK.on && WALK.ui && BED.built && BED.g.visible, touch = stage.classList.contains('touch'), tap = touch ? '輕點' : '點一下';
   const sr = stage.getBoundingClientRect(); let x = sr.width / 2, y = sr.height - 64;
   if (on && GRAB.msg && performance.now() < GRAB.msgT) txt = GRAB.msg;
-  else if (on && GRAB.held) txt = GRAB.inspect ? `拖曳轉動　${tap}它收回` : `${tap}桌面或地板放下　${tap}它轉著看` + (touch ? '' : '　Q 丟出去');
+  else if (on && GRAB.held) txt = GRAB.inspect ? `拖曳轉動　${tap}它收回` : `${tap}手上的東西轉著看` + (touch ? '' : '　Q 丟出去');
   else if (on){
     wcam.getWorldDirection(_hv1);
     const cand = (p, label, obj) => { _hv2.copy(p).sub(wcam.position); const d = _hv2.length(); if (d > 2.4 || d < .25) return; const a = _hv2.angleTo(_hv1); if (a < ba){ ba = a; best = p; txt = label; bo = obj; } };
     const sb = BED.ints.sitbed; if (sb && !sb.s) sb.anchor.set(clamp(WALK.p.x, .15, 1.45), .55, WALK.p.z > 3.4 ? 4.2 : 2.6); // #87 the bed's edge in front of you
     for (const it of Object.values(BED.ints)) cand(it.anchor, it.labels[it.to > .5 ? 1 : 0], it);
     for (const it of GRAB.list) if (!it.anim && !grabShut(it)) cand(grabCenter(it, it.c || (it.c = new THREE.Vector3())), '拿起' + it.label, it);
-    if (best){ txt = (touch ? '輕點　' : '點一下　') + txt; styScr(_hv2.copy(best).project(wcam)); const r = canvas.getBoundingClientRect();
-      x = (_hv2.x + 1) / 2 * r.width + r.left - sr.left; y = (1 - _hv2.y) / 2 * r.height + r.top - sr.top + 16; }
+    if (best){ HL.label = txt; txt = ''; }
   }
-  hlSet(on && !GRAB.held ? bo : null); HL.verb = GRAB.held ? '放下' : bo ? (bo.meshes ? '拿起' : bo.labels[bo.to > .5 ? 1 : 0]) : ''; // #89 rim + the touch action button
-  const ak = on && HL.verb && !GRAB.inspect ? HL.verb : ''; if (ak !== HL.ak){ HL.ak = ak; const ab = document.getElementById('act'); if (ak) ab.textContent = ak; ab.classList.toggle('on', !!ak); } // DOM only on a change
+  hlSet(on && !GRAB.held ? bo : null); HL.verb = GRAB.held ? '放下' : bo ? HL.label : ''; // #89 rim, #95 the action button
+  const ak = on && HL.verb && !GRAB.inspect ? HL.verb : ''; if (ak !== HL.ak){ HL.ak = ak; const ab = document.getElementById('act'); if (ak) document.getElementById('actL').textContent = ak; ab.classList.toggle('on', !!ak); } // DOM only on a change
   if (!txt){ if (hintKey){ el.classList.remove('on'); hintKey = ''; } return; }
   const k = txt + (x | 0) + ',' + (y | 0);
   if (k === hintKey) return; hintKey = k;
@@ -3033,7 +3036,7 @@ function walkStep(dt){
 }
 function updTip(){
   const touch = stage.classList.contains('touch'), portrait = stage.clientHeight > stage.clientWidth;
-  tipEl.textContent = touch ? '左下搖桿移動，拖曳畫面轉頭' + (portrait ? '（手機橫拿更好走）' : '') : '拖曳畫面轉頭，WASD 或方向鍵移動，Shift 走快一點';
+  tipEl.textContent = touch ? '左下搖桿移動，拖曳畫面轉頭' + (portrait ? '（手機橫拿更好走）' : '') : '拖曳畫面轉頭，WASD 或方向鍵移動，Shift 走快一點，E 互動';
   fsBtn.style.display = document.fullscreenEnabled ? '' : 'none';
   fsBtn.textContent = document.fullscreenElement ? '離開全螢幕' : '全螢幕';
 }
@@ -3091,9 +3094,10 @@ canvas.addEventListener('pointermove', e => {
 const endLook = e => { if (WALK.look && WALK.look.id === e.pointerId) WALK.look = null; };
 canvas.addEventListener('pointerup', e => { const L = WALK.look; if (L && L.id === e.pointerId && !L.far && !grabTap(e.clientX, e.clientY)){ const it = pickInt(e.clientX, e.clientY); if (it) toggleInt(it); } endLook(e); });
 document.getElementById('toss').addEventListener('click', () => { grabThrow(); });
-document.getElementById('act').addEventListener('click', () => { // #89
+function actDo(){ // #89 / #95: the action button and E do what the button says
   if (GRAB.held){ const r = canvas.getBoundingClientRect(); grabPlaceRay(r.left + r.width / 2, r.top + r.height / 2); return; }
-  const o = HL.obj; if (!o) return; if (o.meshes) grabPick(o); else toggleInt(o); });
+  const o = HL.obj; if (!o) return false; if (o.meshes) grabPick(o); else toggleInt(o); return true; }
+document.getElementById('act').addEventListener('click', actDo);
 canvas.addEventListener('pointercancel', endLook);
 function joyMove(e){
   const r = joyEl.getBoundingClientRect(), R = r.width / 2; let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
@@ -3113,6 +3117,7 @@ addEventListener('keydown', e => {
   if ((e.code === 'KeyE' || e.code === 'KeyQ') && !e.repeat){ // #79: E = a tap at the centre dot (pick up, set down, or switch), Q = throw
     if (e.code === 'KeyQ'){ grabThrow(); return; }
     const r = canvas.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (HL.ak && !GRAB.inspect){ actDo(); return; } // #95 what the button shows
     if (!grabTap(cx, cy)){ const it = pickInt(cx, cy); if (it) toggleInt(it); } return; }
   if (!WALK_KEYS.has(e.code)) return;
   WALK.keys.add(e.code); if (!e.repeat) WALK.tap.set(e.code, .12); if (e.code.startsWith('Arrow')) e.preventDefault();
@@ -3326,10 +3331,11 @@ window.__r2 = {
   },
   walkState(){ return { on: WALK.on, p: WALK.p.toArray().map(v => +v.toFixed(3)), yaw: +WALK.yaw.toFixed(4), pitch: +WALK.pitch.toFixed(4), w: WALK.w, h: WALK.h }; },
   walkPose(o){ if (!WALK.on) enterWalk(false); const q = o || SPAWN; WALK.p.set(...q.p); WALK.yaw = q.yaw; WALK.pitch = q.pitch; collide(WALK.p); dirty = true; },
-  hl(){ return { obj: HL.obj ? HL.obj.name : null, ov: HL.ov.length, act: document.getElementById('act').classList.contains('on') ? document.getElementById('act').textContent : '' }; }, // #89
+  hl(){ return { obj: HL.obj ? HL.obj.name : null, ov: HL.ov.length, act: document.getElementById('act').classList.contains('on') ? document.getElementById('actL').textContent : '' }; }, // #89
   intState(){ return Object.fromEntries(Object.entries(BED.ints).map(([k, it]) => [k, { s: +it.s.toFixed(3), to: it.to, e: +it.e.toFixed(4) }])); },
   // where an interactive object's anchor is on the page (client px), for real mouse / touch tests
-  intScreen(k){ const it = BED.ints[k]; styScr(_hv2.copy(it.anchor).project(wcam)); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; },
+  pickAt(x, y){ const el = document.elementFromPoint(x, y); if (el !== canvas) return { el: el ? el.id : null }; const g = pickGrab(x, y, true); if (g) return { grab: g.name }; const it = pickInt(x, y); return { int: it ? Object.keys(BED.ints).find(k => BED.ints[k] === it) : null }; }, // #95 what a click there would do (a button over the canvas takes it)
+  intScreen(k){ const it = BED.ints[k]; styScr(_hv2.copy(it.anchor).project(wcam)); const r = canvas.getBoundingClientRect(); return { x: r.left + (_hv2.x + 1) / 2 * r.width, y: r.top + (1 - _hv2.y) / 2 * r.height, z: _hv2.z, hint: HL.ak ? document.getElementById('actL').textContent : document.getElementById('hint').classList.contains('on') ? document.getElementById('hint').textContent : '' }; }, // #95 the prompt is the action button now
   // #79 grab: names, pick up, set down on the surface under a point, throw, where a thing is (its underside, top and state), on-screen point
   grab: {
     list(){ return GRAB.list.map(it => it.name); },
