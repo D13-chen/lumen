@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>雨夜的閣樓</title>
+<meta name="claude:search" content="A short first-person 3D puzzle game set in a rainy-night attic. Light an oil lamp, read a note, decode Morse beeps from an old radio, open a combination chest and unlock a trapdoor. Moonlight through a skylight, rain on glass, thunder; plays with mouse and keyboard or touch controls.">
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;color:#e8e0d0;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
@@ -74,6 +75,13 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const $ = s => document.querySelector(s);
+const dbg = document.createElement('pre'); dbg.style.cssText = 'position:fixed;left:6px;top:40px;z-index:99;color:#f99;font:11px monospace;margin:0;pointer-events:none;white-space:pre-wrap;max-width:95vw';
+document.body.appendChild(dbg); const D = m => { if (/[?&]debug/.test(location.search) || D.on) dbg.textContent += m + String.fromCharCode(10); };
+const fail = m => { D.on = true; D('ERR ' + m); const g = $('#black p'); if (g) { g.textContent = '載入失敗：' + m; g.style.color = '#f88'; g.style.opacity = 1; } };
+THREE.DefaultLoadingManager.onError = u => fail('load ' + u);
+let nDone = 0; THREE.DefaultLoadingManager.onProgress = (u, a, b) => { nDone = a; $('#go').textContent = '載入中… ' + a + ' / ' + b; };
+addEventListener('error', e => fail(e.message || (e.target && (e.target.src || e.target.href)) || 'error'), true);
+addEventListener('unhandledrejection', e => { const m = String(e.reason && (e.reason.message || e.reason)); if (!/pointer lock/i.test(m)) fail(m); });
 const TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (TOUCH) document.body.classList.add('touch');
 const B = (x, y, z) => new THREE.Vector3(x, z, -y);           // Blender (z up) -> three (y up)
@@ -105,10 +113,25 @@ const tick = () => { loaded++; prog.style.width = (loaded / TOTAL * 100) + '%'; 
 const texLoader = new THREE.TextureLoader();
 const loadLM = url => new Promise(r => texLoader.load(url, t => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4;
   t.minFilter = THREE.LinearMipmapLinearFilter; tick(); r(t); }));
+// the artifact host's CSP blocks fetch() of data: URIs, so the embedded buffer is decoded here and handed over as a GLB
+async function loadAttic() {
+  const js = await (await fetch('assets/attic.json')).json();
+  const b64 = js.buffers[0].uri.split(',')[1], bin = atob(b64), n = bin.length, buf = new Uint8Array((n + 3) & ~3);
+  for (let i = 0; i < n; i++) buf[i] = bin.charCodeAt(i);
+  delete js.buffers[0].uri;
+  let jb = new TextEncoder().encode(JSON.stringify(js)); const pad = (4 - jb.length % 4) % 4;
+  if (pad) { const t = new Uint8Array(jb.length + pad); t.set(jb); t.fill(32, jb.length); jb = t; }
+  const glb = new Uint8Array(12 + 8 + jb.length + 8 + buf.length), dv = new DataView(glb.buffer);
+  dv.setUint32(0, 0x46546C67, true); dv.setUint32(4, 2, true); dv.setUint32(8, glb.length, true);
+  dv.setUint32(12, jb.length, true); dv.setUint32(16, 0x4E4F534A, true); glb.set(jb, 20);
+  dv.setUint32(20 + jb.length, buf.length, true); dv.setUint32(24 + jb.length, 0x004E4942, true); glb.set(buf, 28 + jb.length);
+  const g = await new Promise((r, e) => new GLTFLoader().parse(glb.buffer, 'assets/', r, err => e(new Error('attic ' + (err && err.message || err)))));
+  tick(); return g;
+}
 const [meta, lmMoon, lmLamp, gltf] = await Promise.all([
   fetch('assets/lm.json').then(r => r.json()).then(j => (tick(), j)),
   loadLM('assets/lm_moon.png'), loadLM('assets/lm_lamp.png'),
-  new Promise((r, e) => new GLTFLoader().load('assets/attic.json', g => (tick(), r(g)), undefined, e)),
+  loadAttic(),
 ]);
 
 const VS = `varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
@@ -399,7 +422,7 @@ const wheels = [0, 0, 0];
   $('#lock').addEventListener('click', e => e.stopPropagation()); }
 function showLock() { overlay = true; $('#ovimg').style.display = 'none'; $('#lock').style.display = 'flex'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
 function closeOv() { ov.style.display = 'none'; overlay = false; }
-ov.addEventListener('click', () => { closeOv(); if (!TOUCH && started) renderer.domElement.requestPointerLock(); });
+ov.addEventListener('click', () => { closeOv(); if (!TOUCH && started) lockMouse(); });
 addEventListener('keydown', e => { if (overlay && /^[0-9]$/.test(e.key) && $('#lock').style.display === 'flex') { wheels.shift(); wheels.push(+e.key); [...$('#lock .row').children].forEach((w, i) => w.children[1].textContent = wheels[i]); sfx.tick(); }
   if (overlay && (e.key === 'Escape' || (e.key === 'e' && $('#lock').style.display !== 'flex'))) closeOv(); else if (e.code === 'KeyE') doAct(); });
 
@@ -418,7 +441,15 @@ function collide(nx, nz) {
   return [nx, nz];
 }
 let started = false;
-renderer.domElement.addEventListener('click', () => { if (started && !TOUCH && !overlay && !S.end) renderer.domElement.requestPointerLock(); });
+// pointer lock where the host allows it; drag-to-look always works (the claude.ai frame refuses pointer lock)
+let lockOK = true;
+function lockMouse() { if (!lockOK) return; try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => { lockOK = false; $('#hint').textContent = 'WASD 移動　拖曳滑鼠 看　E 互動'; }); } catch (e) { lockOK = false; } }
+renderer.domElement.addEventListener('click', () => { if (started && !TOUCH && !overlay && !S.end) lockMouse(); });
+const drag = { on: false, x: 0, y: 0 };
+renderer.domElement.addEventListener('mousedown', e => { drag.on = true; drag.x = e.clientX; drag.y = e.clientY; });
+addEventListener('mouseup', () => drag.on = false);
+addEventListener('mousemove', e => { if (!drag.on || document.pointerLockElement || TOUCH || overlay) return;
+  P.yaw -= (e.clientX - drag.x) * .004; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - (e.clientY - drag.y) * .004)); drag.x = e.clientX; drag.y = e.clientY; });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== renderer.domElement) return; P.yaw -= e.movementX * .0022; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - e.movementY * .0022)); });
 // touch: joystick + drag look
 const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 }, look = { id: null, x: 0, y: 0 };
@@ -442,7 +473,7 @@ let tStart = 0;
 $('#black').addEventListener('click', () => {
   if (started) return; started = true; startAudio(); tStart = performance.now();
   $('#black').style.opacity = 0; setTimeout(() => $('#black').style.display = 'none', 2600);
-  if (!TOUCH) renderer.domElement.requestPointerLock();
+  if (!TOUCH) lockMouse();
   setTimeout(() => sub('雨下了一整夜。爺爺把這間閣樓留給了我。', 4500), 2200);
   setTimeout(() => { if (!S.lamp) sub('好暗……書桌上好像有盞油燈。', 4000); goal(); }, 7200);
   nextFlash = performance.now() + 9000;
