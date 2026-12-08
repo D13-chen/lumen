@@ -1,0 +1,268 @@
+"""Bake the attic's lighting into two lightmaps and export the scene for the web page (issue #100).
+
+usage: blender --background night/src/attic.blend --python night/tools/bake.py -- <outdir> [res=4096] [samples=256] [nobake]
+
+What it does, in order:
+ 1. drops glass and hidden helper objects, applies modifiers, decimates the heaviest Poly Haven meshes;
+ 2. deletes the outside faces of the room shell (never seen, would waste atlas space);
+ 3. gives our own geometry a real UV0 that matches build.py's box projection (Poly Haven props keep theirs);
+ 4. makes a second UV "lm" for every mesh, packed into one atlas (smart-project only on our own geometry);
+ 5. bakes DIFFUSE light (direct + indirect, no albedo) twice: "moon" (sun + sky) and "lamp" (the oil-lamp point light).
+    The chest lid is hidden while the rest bakes, so the chest's inside is lit when the lid opens, then baked on its own;
+ 6. writes lm_moon.png / lm_lamp.png (8-bit, v = (x/S)^(1/2.2), S per layer in lm.json);
+ 7. simplifies materials (albedo image + tint in extras), joins the static mesh and exports glTF (attic.gltf + images).
+The page computes albedo * (moon * kMoon + lamp * kLamp) and tone-maps it."""
+import bpy, bmesh, sys, os, json, math, time
+import numpy as np
+from mathutils import Vector
+
+A = sys.argv[sys.argv.index("--") + 1:]
+OUT = os.path.abspath(A[0]); RES = int(A[1]) if len(A) > 1 else 4096; SAMPLES = int(A[2]) if len(A) > 2 else 256
+NOBAKE = "nobake" in A
+os.makedirs(OUT, exist_ok=True)
+W2, L2, KNEE, WALL = 2.2, 3.0, 0.9, 0.2
+def roof_z(x): return KNEE + (W2 - abs(x))
+SC = bpy.context.scene
+DYNAMIC = {"treasure_chest_lid", "int_trapdoor", "int_trapring"}
+def log(*a): print("[bake]", *a, flush=True)
+
+# ---------------------------------------------------------------- 1. clean up
+for o in list(bpy.data.objects):
+    if o.type == "MESH" and (o.name.startswith("glass") or o.hide_render): bpy.data.objects.remove(o)
+for o in bpy.data.objects: o.hide_set(False); o.hide_viewport = False
+meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes: o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+bpy.ops.object.make_single_user(object=True, obdata=True)
+bpy.ops.object.convert(target="MESH")
+DEC = {"potted_plant_02_dirt": .06, "treasure_chest_bottom": .3, "treasure_chest_lid": .3, "old_bed_frame": .4, "quilt": .35,
+       "mantel_clock_01": .2, "wicker_basket_01": .3, "vintage_radio_transceiver": .5, "pull_chain_light_socket": .25,
+       "pull_chain_light_socket_chain": .3, "seadogs_compass": .3, "seadogs_compass_lid": .3, "treasure_chest_lock": .3,
+       "vintage_radio_transceiver_cables": .3, "vintage_radio_transceiver_microphone": .3, "vintage_radio_transceiver_antenna": .4,
+       "vintage_radio_transceiver_morse_key_base": .4, "pillow": .4, "Rockingchair_01": .6, "potted_plant_02_pot": .5}
+for o in meshes:
+    if o.name in DEC:
+        m = o.modifiers.new("dec", "DECIMATE"); m.ratio = DEC[o.name]
+        bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier="dec")
+
+def ours(o): return o.parent is None  # Poly Haven props hang under an empty; our own geometry has no parent
+
+# ---------------------------------------------------------------- 2. cull the outside of the shell
+rn = Vector((1, 0, 1)).normalized()
+culled = 0
+for o in meshes:
+    if not ours(o): continue
+    bm = bmesh.new(); bm.from_mesh(o.data); mw = o.matrix_world; nmw = mw.to_3x3().inverted().transposed()
+    kill = []
+    for f in bm.faces:
+        c = mw @ f.calc_center_median(); n = (nmw @ f.normal).normalized()
+        sx = 1 if c.x > 0 else -1; sy = 1 if c.y > 0 else -1
+        out = (abs(c.y) > L2 + WALL + .02 or
+               (abs(c.y) > L2 + .03 and n.y * sy > .7) or
+               (abs(c.x) > W2 + .03 and n.x * sx > .7 and c.z < KNEE + .2) or
+               (c.z < -.03 and n.z < -.7) or
+               (n.dot(Vector((sx * rn.x, 0, rn.z))) > .9 and c.z > roof_z(c.x) + .02))
+        if out: kill.append(f)
+    culled += len(kill); bmesh.ops.delete(bm, geom=kill, context="FACES"); bm.to_mesh(o.data); bm.free()
+log("culled outside faces", culled)
+for o in list(meshes):
+    if len(o.data.polygons) == 0: meshes.remove(o); bpy.data.objects.remove(o)
+
+# ---------------------------------------------------------------- 3. UV0 for our own box-projected materials
+def mat_info(m):
+    """(diffuse image path or None, tint, scale or None) of a build.py material"""
+    if not m or not m.use_nodes: return None, None, None
+    N = m.node_tree.nodes; img = None; scale = None; tint = None
+    for n in N:
+        if n.type == "MAPPING": scale = n.inputs["Scale"].default_value[0]
+        if n.type == "TEX_IMAGE" and n.image and n.image.colorspace_settings.name != "Non-Color" and img is None: img = n.image
+        if n.type == "MIX" and n.blend_type == "MULTIPLY": tint = tuple(n.inputs[7].default_value)[:3]
+    return img, tint, scale
+for o in meshes:
+    me = o.data
+    if not ours(o): continue
+    img, tint, scale = mat_info(o.active_material)
+    if scale is None and len(me.uv_layers): continue  # image sheets (note, chart) keep their plane UVs
+    s = scale or 1.0
+    if not len(me.uv_layers): me.uv_layers.new(name="uv0")
+    uv = me.uv_layers[0].data
+    for p in me.polygons:
+        ax = max(range(3), key=lambda i: abs(p.normal[i]))
+        for li in p.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index].co
+            a, b = [(1, 2), (0, 2), (0, 1)][ax]; uv[li].uv = (v[a] * s, v[b] * s)
+
+# ---------------------------------------------------------------- 4. lightmap UVs
+for o in meshes:
+    me = o.data
+    for ca in list(me.color_attributes): me.color_attributes.remove(ca)
+    if len(me.uv_layers): me.uv_layers[0].name = "uv0"  # join merges UV maps by name
+    while len(me.uv_layers) > 1: me.uv_layers.remove(me.uv_layers[1])
+    if not len(me.uv_layers): me.uv_layers.new(name="uv0")
+    lm = me.uv_layers.new(name="lm"); me.uv_layers.active = lm; me.uv_layers[0].active_render = True
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes:  # our own geometry: a proper unwrap; Poly Haven props keep their UV0 islands (overlaps get separated by the packer)
+    if not ours(o): continue
+    o.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT"); o.select_set(False)
+
+# own packer: every UV island scaled to the same texel density (from its 3D area), then shelf-packed into the unit square
+from bpy_extras import bmesh_utils
+isl = []; bms = []
+for o in meshes:
+    bm = bmesh.new(); bm.from_mesh(o.data); uvl = bm.loops.layers.uv["lm"]; bms.append((o, bm)); sc = sum(o.matrix_world.to_scale()) / 3
+    for faces in bmesh_utils.bmesh_linked_uv_islands(bm, uvl):
+        a3 = sum(f.calc_area() for f in faces) * sc * sc
+        if a3 < 1e-10: continue
+        a2 = 0.0
+        for f in faces:
+            uv = [l[uvl].uv for l in f.loops]
+            a2 += abs(sum(uv[k].x * uv[k - 1].y - uv[k - 1].x * uv[k].y for k in range(len(uv)))) / 2
+        if a2 < 1e-12:  # collapsed: planar projection on the island's mean normal
+            n = sum((f.normal * f.calc_area() for f in faces), Vector()).normalized()
+            t = n.orthogonal().normalized(); b = n.cross(t)
+            for f in faces:
+                for l in f.loops: l[uvl].uv = (l.vert.co.dot(t), l.vert.co.dot(b))
+            a2 = sum(f.calc_area() for f in faces)
+        k = math.sqrt(a3 / a2)
+        us = [l[uvl].uv for f in faces for l in f.loops]
+        u0 = min(u.x for u in us); v0 = min(u.y for u in us)
+        w = (max(u.x for u in us) - u0) * k; h = (max(u.y for u in us) - v0) * k
+        isl.append([faces, uvl, u0, v0, k, w, h, h > w])
+MINPX = 3 / RES  # thin parts (bed bars, chain, cables) still get at least 3 texels across
+def dims(it, t):
+    w, h = max(it[5] * t, MINPX), max(it[6] * t, MINPX)
+    return (h, w) if it[7] else (w, h)
+def shelf(t, m):
+    """place islands (metres * t, at least MINPX) in rows of width 1; return used height and positions"""
+    x = y = rowh = 0.0; pos = []
+    for it in order:
+        w, h = dims(it, t); w += m; h += m
+        if x + w > 1: x = 0; y += rowh; rowh = 0
+        pos.append((x + m / 2, y + m / 2)); x += w; rowh = max(rowh, h)
+    return y + rowh, pos
+order = sorted(isl, key=lambda it: -max(it[5], it[6]) if it[7] else -it[6])
+order = sorted(isl, key=lambda it: -(it[5] if it[7] else it[6]))
+M = 4 / RES; t = math.sqrt(.6 / sum(it[5] * it[6] for it in isl))
+for _ in range(30):
+    hgt, pos = shelf(t, M)
+    if hgt <= 1 and hgt > .97: break
+    t *= (1 / hgt) ** .5 * (.995 if hgt > 1 else 1.0)
+while True:
+    hgt, pos = shelf(t, M)
+    if hgt <= 1: break
+    t *= .99
+for it, (px, py) in zip(order, pos):
+    faces, uvl, u0, v0, k, w, h, rot = it
+    sx = max(w * t, MINPX) / max(w, 1e-9) * k; sy = max(h * t, MINPX) / max(h, 1e-9) * k
+    for f in faces:
+        for l in f.loops:
+            a = (l[uvl].uv.x - u0) * sx; b = (l[uvl].uv.y - v0) * sy
+            l[uvl].uv = (px + b, py + a) if rot else (px + a, py + b)
+for o, bm in bms: bm.to_mesh(o.data); bm.free()
+log("packed", len(isl), "islands; texels per metre", round(t * RES), "used height", round(hgt, 3))
+lo = [9, 9]; hi = [-9, -9]; tiny = []
+for o in meshes:
+    u = np.empty(len(o.data.loops) * 2, np.float32); o.data.uv_layers["lm"].data.foreach_get("uv", u); u = u.reshape(-1, 2)
+    lo = np.minimum(lo, u.min(0)); hi = np.maximum(hi, u.max(0))
+    if np.ptp(u[:, 0]) < 1e-4: tiny.append(o.name)
+log("lm bounds", lo, hi, "collapsed", tiny[:20])
+log("lm uv packed; meshes", len(meshes), "tris", sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in meshes))
+
+# ---------------------------------------------------------------- 5. bake
+pr = bpy.context.preferences.addons["cycles"].preferences; pr.compute_device_type = "CUDA"; pr.get_devices()
+for d in pr.devices: d.use = d.type == "CUDA"
+SC.render.engine = "CYCLES"; SC.cycles.device = "GPU"; SC.cycles.samples = SAMPLES; SC.cycles.max_bounces = 4; SC.cycles.sample_clamp_indirect = 1.0
+SC.cycles.bake_type = "DIFFUSE"; bk = SC.render.bake
+bk.use_pass_direct = True; bk.use_pass_indirect = True; bk.use_pass_color = False; bk.margin = 3; bk.target = "IMAGE_TEXTURES"
+mats = {m for o in meshes for m in o.data.materials if m}
+for m in mats:  # diffuse-only bake: metals would come out black, emission is drawn by the page
+    for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED":
+            n.inputs["Metallic"].default_value = 0
+            for l in list(n.inputs["Metallic"].links): m.node_tree.links.remove(l)
+            n.inputs["Emission Strength"].default_value = 0
+            for l in list(n.inputs["Emission Strength"].links): m.node_tree.links.remove(l)
+        if n.type == "EMISSION": n.inputs["Strength"].default_value = 0
+lamp = bpy.data.objects["lamp_light"]; moon = bpy.data.objects["moon"]
+bg = SC.world.node_tree.nodes["Background"]; WS = bg.inputs["Strength"].default_value
+log("moon dir", tuple(round(v, 3) for v in moon.matrix_world.to_quaternion() @ Vector((0, 0, -1))), "world", WS, "lamp at", tuple(round(v, 3) for v in lamp.location))
+lid = bpy.data.objects.get("treasure_chest_lid")
+
+def bake_layer(name):
+    t0 = time.time(); im = bpy.data.images.new("lm_" + name, RES, RES, float_buffer=True, alpha=True)
+    for m in mats:
+        t = m.node_tree.nodes.new("ShaderNodeTexImage"); t.name = "BAKE"; t.image = im; m.node_tree.nodes.active = t
+    for clear, sel in ((True, [o for o in meshes if o is not lid]), (False, [lid] if lid else [])):
+        if not sel: continue
+        if lid: lid.hide_render = clear
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in sel: o.select_set(True)
+        bpy.context.view_layer.objects.active = sel[0]
+        bk.use_clear = clear
+        bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT"}, margin=3, use_clear=clear, target="IMAGE_TEXTURES")
+        log("baked", name, "clear" if clear else "lid", round(time.time() - t0), "s")
+    if lid: lid.hide_render = False
+    for m in mats: m.node_tree.nodes.remove(m.node_tree.nodes["BAKE"])
+    px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
+
+def encode(name, px):
+    rgb = px[..., :3].copy(); valid = px[..., 3] > 0
+    nb = np.stack([np.roll(np.roll(rgb, dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+    rgb = np.median(nb, axis=0); del nb  # 3x3 median: removes the leftover fireflies
+    for _ in range(1):  # light 3-tap blur: only reaches into each island's own margin
+        rgb = (np.roll(rgb, 1, 0) + 2 * rgb + np.roll(rgb, -1, 0)) / 4; rgb = (np.roll(rgb, 1, 1) + 2 * rgb + np.roll(rgb, -1, 1)) / 4
+    S = float(np.percentile(rgb[valid].max(axis=1), 99.7)) if valid.any() else 1.0
+    v = np.clip(rgb / S, 0, 1) ** (1 / 2.2)
+    out = bpy.data.images.new("enc_" + name, RES, RES, alpha=False); out.colorspace_settings.name = "Non-Color"
+    o4 = np.ones((RES, RES, 4), np.float32); o4[..., :3] = v; out.pixels.foreach_set(o4.ravel())
+    out.filepath_raw = os.path.join(OUT, f"lm_{name}.png"); out.file_format = "PNG"; out.save()
+    return S
+
+meta = {"res": RES, "samples": SAMPLES}
+if not NOBAKE:
+    lamp.hide_render = True; moon.hide_render = False; bg.inputs["Strength"].default_value = WS
+    meta["moon"] = encode("moon", bake_layer("moon"))
+    lamp.hide_render = False; moon.hide_render = True; bg.inputs["Strength"].default_value = 0
+    meta["lamp"] = encode("lamp", bake_layer("lamp"))
+    bg.inputs["Strength"].default_value = WS; moon.hide_render = False
+log("scales", meta)
+
+# ---------------------------------------------------------------- 6. export
+for m in mats:
+    img, tint, scale = mat_info(m)
+    if scale is None:  # Poly Haven / flat / sheet materials: keep only the base colour (and its alpha)
+        b = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if b:
+            for k in ("Normal", "Roughness", "Metallic", "Specular IOR Level", "Coat Normal"):
+                if k in b.inputs:
+                    for l in list(b.inputs[k].links): m.node_tree.links.remove(l)
+        continue
+    N = m.node_tree.nodes; L = m.node_tree.links; b = N["Principled BSDF"]
+    for n in list(N):
+        if n.type not in ("BSDF_PRINCIPLED", "OUTPUT_MATERIAL"): N.remove(n)
+    if img:
+        if img.size[0] > 1024: img.scale(1024, 1024)
+        t = N.new("ShaderNodeTexImage"); t.image = img; L.new(t.outputs["Color"], b.inputs["Base Color"])
+    m["tint"] = list(tint or (1, 1, 1))
+for o in bpy.data.objects:
+    if o.type == "MESH" and o.parent:
+        mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+for o in list(bpy.data.objects):
+    if o.type == "EMPTY": bpy.data.objects.remove(o)
+stat = [o for o in bpy.data.objects if o.type == "MESH" and o.name not in DYNAMIC]
+bpy.ops.object.select_all(action="DESELECT")
+for o in stat: o.select_set(True)
+root = bpy.data.objects.get("floor") or stat[0]; bpy.context.view_layer.objects.active = root
+bpy.ops.object.join(); root.name = "static"
+for o in bpy.data.objects:
+    if o.type == "MESH":
+        for u in o.data.uv_layers: u.active_render = u.name == "uv0" or u is o.data.uv_layers[0]
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "attic.gltf"), export_format="GLTF_SEPARATE", use_selection=False,
+                          export_texcoords=True, export_normals=False, export_materials="EXPORT", export_extras=True,
+                          export_image_format="AUTO", export_apply=True, export_lights=False, export_cameras=False, export_yup=True)
+json.dump(meta, open(os.path.join(OUT, "lm.json"), "w"), indent=1)
+log("exported", [o.name for o in bpy.data.objects if o.type == "MESH"])
