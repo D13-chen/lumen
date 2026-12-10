@@ -37,7 +37,7 @@ SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapr
           "cellar": {"DYNAMIC": {"cab_door", "clock_hour", "clock_min", "int_letter"}, "SPLIT": ["cab_door"], "OPEN": {"cab_door": -1.4},
                      "DEC": {"SchoolDesk_01": .5, "WoodenChair_01": .5, "wicker_basket_02_base": .3, "wicker_basket_02_lid": .3, "Camera_01": .5},
                      "ROOM": (1.9, 2.4, 2.45)},  # half width x, half length y, ceiling z
-          "bedroom": {"LAYERS": {"moon": {"lights": ["sky_fill"], "world": True, "hide": ["curtain_open"]},
+          "bedroom": {"LAYERS": {"moon": {"lights": ["sky_fill", "sun"], "world": True, "hide": ["curtain_open"]},
                                  "lamp": {"lights": ["sun"], "world": False, "hide": ["curtain_closed"]}},
                       "OPEN": {"drawer": {"loc": (-.28, 0, 0)}, "tin_lid": {"rot_x": -1.75}},
                       "ROOM": (-2, 2, 0, 4.8, 0, 2.6),  # x0, x1, y0, y1, z0, z1

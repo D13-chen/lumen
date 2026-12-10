@@ -75,14 +75,13 @@ def ensure_tex(tid, fallback):
     return fallback
 
 TEX_LINEN = ensure_tex("rough_linen", "knitted_fleece")
-TEX_WOOD = ensure_tex("wood_cabinet_worn_long", "old_planks_02")
+TEX_WOOD = ensure_tex("old_planks_02", "plywood")
 TEX_PLY = ensure_tex("plywood", "plank_flooring_04")
 
 # ---------------------------------------------------------------- materials (photo textures only, zero procedural noise/wave)
 def img(path, non_color=False):
     im = bpy.data.images.load(path, check_existing=True)
-    if non_color:
-        im.colorspace_settings.name = "Non-Color"
+    im.colorspace_settings.name = "Non-Color" if non_color else "sRGB"
     return im
 
 _MEAN_LIN_CACHE = {}
@@ -114,7 +113,7 @@ def tint_for(tex_name, target_lin, max_gain=2.0):
     m = mean_linear_rgb(tex_name)
     return tuple(min(max_gain, max(0.05, target_lin[i] / max(m[i], 0.05))) for i in range(3))
 
-def pbr(name, tex, scale=1.0, tint=None, rough_mul=1.0, bump=1.0, use_uv=False):
+def pbr(name, tex, scale=1.0, tint=None, rough_mul=1.0, bump=1.0, use_uv=False, sat=1.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -141,17 +140,23 @@ def pbr(name, tex, scale=1.0, tint=None, rough_mul=1.0, bump=1.0, use_uv=False):
 
     d = tx("diff", False)
     if d:
+        col_out = d.outputs["Color"]
+        if sat != 1.0:
+            hsv = N.new("ShaderNodeHueSaturation")
+            hsv.inputs["Saturation"].default_value = sat
+            Lk.new(col_out, hsv.inputs["Color"])
+            col_out = hsv.outputs["Color"]
         if tint:
             mx = N.new("ShaderNodeMix")
             mx.data_type = "RGBA"
             mx.blend_type = "MULTIPLY"
             mx.clamp_result = False
             mx.inputs["Factor"].default_value = 1.0
-            Lk.new(d.outputs["Color"], mx.inputs[6])
+            Lk.new(col_out, mx.inputs[6])
             mx.inputs[7].default_value = (*tint, 1.0)
             Lk.new(mx.outputs[2], bs.inputs["Base Color"])
         else:
-            Lk.new(d.outputs["Color"], bs.inputs["Base Color"])
+            Lk.new(col_out, bs.inputs["Base Color"])
     elif tint:
         bs.inputs["Base Color"].default_value = (*tint, 1.0)
 
@@ -185,19 +190,19 @@ def flat(name, c, rough=0.6, metal=0.0):
 M_WALL = pbr("wall_plaster", "plastered_wall_04", 0.55, tint_for("plastered_wall_04", (0.60, 0.55, 0.47)), rough_mul=1.05, bump=0.55)
 M_CEIL = pbr("ceil_plaster", "plastered_wall_04", 0.55, tint_for("plastered_wall_04", (0.68, 0.65, 0.60)), rough_mul=1.1, bump=0.4)
 M_FLOOR = pbr("floor_wood", "old_wooden_floor_02", 0.55, (0.76, 0.66, 0.56), bump=0.8)
-M_TRIM = pbr("wood_trim", TEX_WOOD, 1.1, (0.72, 0.58, 0.44), bump=0.75)
-M_DOOR = pbr("wood_door", TEX_WOOD, 0.9, (0.78, 0.63, 0.48), bump=0.7, use_uv=True)
-M_DOOR_CASING = pbr("wood_door_casing", TEX_WOOD, 0.9, (0.70, 0.56, 0.42), bump=0.75, use_uv=True)
-M_WOOD_BED = pbr("wood_bed", TEX_WOOD, 1.0, (0.66, 0.50, 0.36), bump=0.7, use_uv=True)
-M_WOOD_HEAD = pbr("wood_headboard", TEX_WOOD, 1.0, (0.66, 0.50, 0.36), bump=0.7)
-M_WOOD_WR = pbr("wood_wardrobe", TEX_WOOD, 0.95, (0.62, 0.47, 0.34), bump=0.7, use_uv=True)
-M_WOOD_WR_BOX = pbr("wood_wardrobe_box", TEX_WOOD, 0.95, (0.62, 0.47, 0.34), bump=0.7)
+M_TRIM = pbr("wood_trim", TEX_WOOD, 1.1, (0.58, 0.56, 0.55), bump=0.75, sat=0.55)
+M_DOOR = pbr("wood_door", TEX_WOOD, 0.9, (0.60, 0.58, 0.56), bump=0.7, use_uv=True, sat=0.55)
+M_DOOR_CASING = pbr("wood_door_casing", TEX_WOOD, 0.9, (0.55, 0.54, 0.53), bump=0.75, use_uv=True, sat=0.55)
+M_WOOD_BED = pbr("wood_bed", TEX_WOOD, 1.0, (0.56, 0.55, 0.54), bump=0.7, use_uv=True, sat=0.55)
+M_WOOD_HEAD = pbr("wood_headboard", TEX_WOOD, 1.0, (0.58, 0.56, 0.55), bump=0.7, sat=0.55)
+M_WOOD_WR = pbr("wood_wardrobe", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, use_uv=True, sat=0.55)
+M_WOOD_WR_BOX = pbr("wood_wardrobe_box", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, sat=0.55)
 M_PLY = pbr("wood_ply", TEX_PLY, 1.0, (0.80, 0.68, 0.54), bump=0.55)
-M_WOOD_NS = pbr("wood_nightstand", TEX_WOOD, 1.2, (0.68, 0.52, 0.38), bump=0.65)
-M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.70, 0.55, 0.40), bump=0.7)
+M_WOOD_NS = pbr("wood_nightstand", TEX_WOOD, 1.2, (0.58, 0.56, 0.54), bump=0.65, sat=0.55)
+M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.58, 0.57, 0.56), bump=0.7, sat=0.55)
 
 # Fabrics (all mean linear brightness >= 0.13, distinct from wall texture)
-M_CURTAIN = pbr("curtain_linen", TEX_LINEN, 3.0, tint_for(TEX_LINEN, (0.45, 0.22, 0.15)), rough_mul=1.1, bump=0.5, use_uv=True)
+M_CURTAIN = pbr("curtain_linen", TEX_LINEN, 3.0, tint_for(TEX_LINEN, (0.42, 0.35, 0.26)), rough_mul=1.1, bump=0.5, use_uv=True)
 M_SHEET = pbr("bed_sheet", TEX_LINEN, 2.8, tint_for(TEX_LINEN, (0.70, 0.69, 0.66)), rough_mul=1.1, bump=0.35, use_uv=True)
 M_DUVET = pbr("bed_duvet", TEX_LINEN, 2.4, tint_for(TEX_LINEN, (0.66, 0.655, 0.63)), rough_mul=1.15, bump=0.4, use_uv=True)
 M_CUSHION = pbr("bed_cushion", "knitted_fleece", 2.6, tint_for("knitted_fleece", (0.38, 0.19, 0.12)), rough_mul=1.1, bump=0.6, use_uv=True)
@@ -746,7 +751,16 @@ def make_curtain_panel(src_obj, name, x_a, x_b, y_rod, z_bot, z_top, depth_scale
         tu = (-v.co.y - u0) / du
         tz = (v.co.z - z0) / dz
         nx = (x_b - tu * (x_b - x_a)) if mirror else (x_a + tu * (x_b - x_a))
-        ny = y_rod + v.co.x * depth_scale
+        # Gather pleats smoothly near the top header so every panel hugs the rod cleanly (no dark gap or rod clipping)
+        if tz > 0.88:
+            t = (tz - 0.88) / 0.12
+            s = t * t * (3.0 - 2.0 * t)
+            eff_scale = depth_scale * (1.0 - s) + 0.20 * s
+            y_off = 0.020 * s
+        else:
+            eff_scale = depth_scale
+            y_off = 0.0
+        ny = y_rod + v.co.x * eff_scale + y_off
         nz = z_bot + tz * (z_top - z_bot)
         v.co = Vector((nx, ny, nz))
     me.update()
@@ -765,12 +779,14 @@ def make_curtain_panel(src_obj, name, x_a, x_b, y_rod, z_bot, z_top, depth_scale
     set_mat(o, M_CURTAIN)
     return o
 
-cc_l = make_curtain_panel(cu_src, "cc_l", -1.25, -0.20, ROD_Y, 0.04, ROD_Z, 1.0, mirror=False)
-cc_r = make_curtain_panel(cu_src, "cc_r", -0.20, 0.85, ROD_Y, 0.04, ROD_Z, 1.0, mirror=True)
+# Top edge aligns with the top of the r=0.012 brass rod so no dark gap shows along the rod
+CURT_TOP = ROD_Z + 0.012
+cc_l = make_curtain_panel(cu_src, "cc_l", -1.25, 0.15, ROD_Y, 0.04, CURT_TOP, 1.0, mirror=False)
+cc_r = make_curtain_panel(cu_src, "cc_r", 0.45, 0.85, ROD_Y, 0.04, CURT_TOP, 1.0, mirror=True)
 join("curtain_closed", [cc_l, cc_r])
 
-co_l = make_curtain_panel(cu_src, "co_l", -1.25, -0.95, ROD_Y, 0.04, ROD_Z, 1.65, mirror=False)
-co_r = make_curtain_panel(cu_src, "co_r", 0.55, 0.85, ROD_Y, 0.04, ROD_Z, 1.65, mirror=True)
+co_l = make_curtain_panel(cu_src, "co_l", -1.25, -0.95, ROD_Y, 0.04, CURT_TOP, 1.65, mirror=False)
+co_r = make_curtain_panel(cu_src, "co_r", 0.55, 0.85, ROD_Y, 0.04, CURT_TOP, 1.65, mirror=True)
 join("curtain_open", [co_l, co_r])
 bpy.data.objects.remove(cu_src)
 
@@ -939,6 +955,54 @@ if ph_path("postcard_set_01"):
 ph("potted_plant_01", (-1.74, 0.40, 0.0), rotz=25.0, scale=0.90, name="plant", fit_max=(0.52, 0.52, 1.15), clamp=True)
 
 # 8d. Hanging picture frame on right wall above bed head
+def fix_picture_frame(root, want_normal=None):
+    """Strip *_glass faces/slots so Cycles bake does not shadow artwork; ensure artwork normals & sRGB albedo."""
+    bpy.context.view_layer.update()
+    for o in descendant_meshes(root):
+        mats = list(o.data.materials)
+        glass_idx = {i for i, m in enumerate(mats) if m and "glass" in m.name.lower()}
+        art_idx = {i for i, m in enumerate(mats) if m and "artwork" in m.name.lower()}
+        if glass_idx or (art_idx and want_normal is not None):
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            if glass_idx:
+                kill = [f for f in bm.faces if f.material_index in glass_idx]
+                if kill:
+                    bmesh.ops.delete(bm, geom=kill, context="FACES")
+            if art_idx and want_normal is not None:
+                bm.faces.ensure_lookup_table()
+                bm.normal_update()
+                nmw = o.matrix_world.to_3x3().inverted().transposed()
+                for f in bm.faces:
+                    if f.material_index in art_idx and (nmw @ f.normal).dot(want_normal) < 0.0:
+                        f.normal_flip()
+            bm.to_mesh(o.data)
+            bm.free()
+            o.data.update()
+        if glass_idx:
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+            for i in sorted(glass_idx, reverse=True):
+                o.active_material_index = i
+                bpy.ops.object.material_slot_remove()
+        for m in o.data.materials:
+            if not m or not m.use_nodes or not m.node_tree:
+                continue
+            nt = m.node_tree
+            bs = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            for n in nt.nodes:
+                if n.type == "TEX_IMAGE" and n.image:
+                    nm_l = n.image.name.lower()
+                    if "diff" in nm_l and "nor" not in nm_l and "rough" not in nm_l:
+                        n.image.colorspace_settings.name = "sRGB"
+            if bs and "artwork" in m.name.lower():
+                for sock_name, val in (("Metallic", 0.0), ("Roughness", 0.65), ("Alpha", 1.0), ("Transmission Weight", 0.0)):
+                    if sock_name in bs.inputs:
+                        for lk in list(bs.inputs[sock_name].links):
+                            nt.links.remove(lk)
+                        bs.inputs[sock_name].default_value = val
+
 pic = ph("hanging_picture_frame_01", (1.96, 2.15, 1.32), rotz=-90.0, scale=0.95, name="wall_picture", fit_max=(0.15, 0.72, 0.72), clamp=False)
 p_ms = descendant_meshes(pic)
 pmn, pmx = world_bbox(p_ms)
@@ -949,10 +1013,12 @@ if (pmx.x - pmn.x) > (pmx.y - pmn.y):
     pmn, pmx = world_bbox(p_ms)
 pic.location.x += (X1 - 0.005) - pmx.x
 bpy.context.view_layer.update()
+fix_picture_frame(pic, Vector((-1.0, 0.0, 0.0)))
 
 # 8e. Optional small frame on front shelf (right end, leaving left/center clear for tin_box & sunlight)
 if ph_path("standing_picture_frame_01"):
-    ph("standing_picture_frame_01", (-0.18, Y1 - 0.11, SH_Z), rotz=-14.0, scale=0.85, name="shelf_frame", fit_max=(0.18, 0.16, 0.24), clamp=True)
+    sf_pic = ph("standing_picture_frame_01", (-0.18, Y1 - 0.11, SH_Z), rotz=-104.0, scale=0.85, name="shelf_frame", fit_max=(0.18, 0.16, 0.24), clamp=True)
+    fix_picture_frame(sf_pic, Vector((0.0, -1.0, 0.0)))
 
 # 8f. Cardboard boxes near door (x 0.3..1.0, y 4.0..4.7): 2 stacked + 1 with item peeking out
 b1 = ph("cardboard_box_01", (0.48, 4.46, 0.0), rotz=6.0, scale=1.0, name="box_stack_bot", fit_max=(0.42, 0.42, 0.38), clamp=True)
