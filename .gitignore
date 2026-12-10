@@ -14,3 +14,11 @@ night/src/*.blend
 night/src/*.blend1
 night/bake/
 night/web/assets/
+
+# sunset scene: large sources/bake outputs
+sunset/src/*.blend
+sunset/src/*.blend1
+sunset/bake/
+sunset/web/assets/
+sunset/src/tex/
+sunset/src/glb/

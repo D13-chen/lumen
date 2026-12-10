@@ -167,3 +167,4 @@
 2026-12-08	新增第二段地窖「爺爺的工作間」（分支 104-cellar，issue #104）	使用者：「不要管我的意見」→ 由 Claude 自行設計；程式外包只在比自己寫省時才做（T2 index.html/livetest.py 交 opencode，其餘自己做）	docs/設計-地窖-2026-12-08.md
 2026-12-08	地窖正式烘焙 2048/96；EXPO.cellar 14→4.5；木櫃門改在開門姿勢烘（bake.py 新增每場景 OPEN）	14 時牆面發白、關門烘焙使開門後門內側純黑；重烘後截圖無純黑，livetest 42/42	night/tools/bake.py; night/tools/build_cellar.py
 2026-12-08	閣樓烘焙回歸只做程式審查，不做像素比對	UV 排版超過 10 分鐘；attic 只有兩盞燈，DYNAMIC/SPLIT/燈開關與舊版相同，閣樓 37 檔未被動。證據等級：審查，非像素	docs/交接-給接力開發者.md §8a
+2026-12-10	新遊戲「日落之前」放 sunset/（night/ 與線上版不動）：S1 柚子的房間骨架＋bake.py 每場景 LAYERS／OPEN／ROOM 擴充；livetest 桌機＋手機 25/25；外觀閘門第一輪 fail（曝光、枕頭、被子），修正中；9 道閘門不適用 sunset/	PR #108
