@@ -85,9 +85,10 @@ def img(path, non_color=False):
     return im
 
 _MEAN_LIN_CACHE = {}
-def mean_linear_rgb(tex_name):
-    if tex_name in _MEAN_LIN_CACHE:
-        return _MEAN_LIN_CACHE[tex_name]
+def mean_linear_rgb(tex_name, sat=1.0):
+    key = (tex_name, round(float(sat), 4))
+    if key in _MEAN_LIN_CACHE:
+        return _MEAN_LIN_CACHE[key]
     p = os.path.join(TEX, tex_name, "diff.jpg")
     if not os.path.exists(p):
         return (0.5, 0.5, 0.5)
@@ -100,17 +101,20 @@ def mean_linear_rgb(tex_name):
         im.pixels.foreach_get(px)
         rgb = px.reshape(-1, 4)[::19, :3]
         lin = np.where(rgb <= 0.04045, rgb / 12.92, np.power(np.clip((rgb + 0.055) / 1.055, 0.0, 2.0), 2.4))
+        if sat != 1.0:
+            v = lin.max(axis=1, keepdims=True)
+            lin = v * (1.0 - sat) + lin * sat
         m = lin.mean(axis=0)
         res = (float(m[0]), float(m[1]), float(m[2]))
     except Exception as e:
         print(f"[tex] mean_linear_rgb({tex_name}) failed: {e}", flush=True)
         res = (0.5, 0.5, 0.5)
-    _MEAN_LIN_CACHE[tex_name] = res
-    print(f"[tex] {tex_name} mean linear RGB = ({res[0]:.3f}, {res[1]:.3f}, {res[2]:.3f})", flush=True)
+    _MEAN_LIN_CACHE[key] = res
+    print(f"[tex] {tex_name} (sat={sat}) mean linear RGB = ({res[0]:.3f}, {res[1]:.3f}, {res[2]:.3f})", flush=True)
     return res
 
-def tint_for(tex_name, target_lin, max_gain=2.0):
-    m = mean_linear_rgb(tex_name)
+def tint_for(tex_name, target_lin, max_gain=2.0, sat=1.0):
+    m = mean_linear_rgb(tex_name, sat=sat)
     return tuple(min(max_gain, max(0.05, target_lin[i] / max(m[i], 0.05))) for i in range(3))
 
 def pbr(name, tex, scale=1.0, tint=None, rough_mul=1.0, bump=1.0, use_uv=False, sat=1.0):
@@ -189,7 +193,7 @@ def flat(name, c, rough=0.6, metal=0.0):
 
 M_WALL = pbr("wall_plaster", "plastered_wall_04", 0.55, tint_for("plastered_wall_04", (0.60, 0.55, 0.47)), rough_mul=1.05, bump=0.55)
 M_CEIL = pbr("ceil_plaster", "plastered_wall_04", 0.55, tint_for("plastered_wall_04", (0.68, 0.65, 0.60)), rough_mul=1.1, bump=0.4)
-M_FLOOR = pbr("floor_wood", "old_wooden_floor_02", 0.55, (0.76, 0.66, 0.56), bump=0.8)
+M_FLOOR = pbr("floor_wood", "old_wooden_floor_02", 0.55, tint_for("old_wooden_floor_02", (0.21, 0.18, 0.15), max_gain=3.5, sat=0.35), bump=0.8, sat=0.35)
 M_TRIM = pbr("wood_trim", TEX_WOOD, 1.1, (0.58, 0.56, 0.55), bump=0.75, sat=0.55)
 M_DOOR = pbr("wood_door", TEX_WOOD, 0.9, (0.60, 0.58, 0.56), bump=0.7, use_uv=True, sat=0.55)
 M_DOOR_CASING = pbr("wood_door_casing", TEX_WOOD, 0.9, (0.55, 0.54, 0.53), bump=0.75, use_uv=True, sat=0.55)
