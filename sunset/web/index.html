@@ -101,7 +101,7 @@ const sceneName = 'bedroom', SC = SCENES[sceneName];
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
-const EXPOSURE = 7;
+const EXPOSURE = 8.5;
 const m = /[#&]exp=([0-9.]+)/.exec(location.hash);
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = m ? parseFloat(m[1]) : EXPOSURE;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
