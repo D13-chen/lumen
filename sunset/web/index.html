@@ -41,19 +41,34 @@
   #end button{margin-top:2em;background:none;color:#cbb;border:1px solid #665;padding:8px 26px;letter-spacing:.3em;font-size:14px;cursor:pointer}
   #hint{position:fixed;right:18px;bottom:14px;font-size:12px;opacity:.35;letter-spacing:.1em;z-index:5;pointer-events:none}
   body.touch #hint{display:none}
+  #goal{position:fixed;left:18px;top:12px;font-size:13px;letter-spacing:.16em;opacity:.62;text-shadow:0 0 6px #000;pointer-events:none;z-index:5}
+  #goal::before{content:"目標・";font-size:11px;opacity:.55}
+  #inv{position:fixed;left:18px;top:34px;font-size:12px;letter-spacing:.12em;opacity:0;transition:opacity .6s;text-shadow:0 0 6px #000;pointer-events:none;z-index:5}
+  #inv.on{opacity:.72}
+  #inv::before{content:"持物・";font-size:11px;opacity:.55}
+  #toast{position:fixed;left:50%;bottom:18%;transform:translateX(-50%);max-width:82vw;text-align:center;font-size:14px;letter-spacing:.12em;
+    color:#f0e7d6;background:rgba(10,8,6,.62);padding:9px 16px;border-radius:2px;opacity:0;transition:opacity .35s;pointer-events:none;z-index:8;text-shadow:0 0 6px #000}
+  #toast.on{opacity:1}
+  #card{position:fixed;inset:0;background:rgba(0,0,0,.72);display:none;align-items:center;justify-content:center;z-index:12}
+  #card .paper{width:min(78vw,330px);background:#efe6d0;color:#332b20;padding:34px 30px 26px;box-sizing:border-box;transform:rotate(-.8deg);
+    box-shadow:0 18px 60px rgba(0,0,0,.65);font-size:16px;line-height:2;letter-spacing:.06em;white-space:pre-line}
+  #card .paper .tip{margin-top:18px;font-size:11px;opacity:.45;letter-spacing:.2em;text-align:right}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
 <div id="vig"></div><canvas id="grain"></canvas>
 <div id="clock">16:30</div><div id="dot"></div>
-<div id="hint">WASD 移動　滑鼠 看</div>
+<div id="goal">紙條</div><div id="inv"></div>
+<div id="hint">WASD 移動　拖曳看　E 互動</div>
+<div id="toast"></div>
 <div id="act"><svg viewBox="0 0 24 24" fill="none" stroke="#f3e7d0" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
   <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/><path d="M11 11.5v-2a1.5 1.5 0 0 1 3 0V12"/><path d="M14 10.5a1.5 1.5 0 0 1 3 0V12"/>
   <path d="M17 11.5a1.5 1.5 0 0 1 3 0V16a6 6 0 0 1-6 6h-2c-2.2 0-3.6-.8-4.7-2.2L4.5 16.5a1.6 1.6 0 0 1 2.5-2L8 15.5"/></svg><b>E</b><span></span></div>
 <div id="joy"><i></i></div>
 <div id="ov"><img id="ovimg" alt=""><div class="close">點一下關閉</div></div>
-<div id="end"><h2>待續</h2><p>（下一段還沒做好）</p><button onclick="location.reload()">再玩一次</button></div>
+<div id="card"><div class="paper">我把要給你的東西藏起來了。日落前找到它，然後上頂樓。——柚子<div class="tip">點一下收起</div></div></div>
+<div id="end"><h2>待續</h2><p>柚子的房間，就到這裡。</p><button onclick="location.reload()">再玩一次</button></div>
 <div id="black"><h1>日落之前</h1><p>柚子的房間・16:30</p><div class="go" id="go">載入中…</div><div id="load"><i></i></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -75,7 +90,7 @@ const B = (x, y, z) => new THREE.Vector3(x, z, -y);           // Blender (z up) 
 const SCENES = {
   bedroom: {
     dir: 'assets/bedroom/', json: 'bedroom.json',
-    start: { x: 0, y: 4.3, yaw: Math.PI },   // Blender coords, converted by B(); faces the window on the back wall
+    start: { x: 1.6, y: 4.2, yaw: Math.PI }, // Blender coords, converted by B(); faces the window on the back wall
     bounds: [-2, 2, 0, 4.8],                 // Blender x0, x1, y0, y1 (inset .25 applied below)
   },
 };
@@ -99,6 +114,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 // ------------------------------------------------------------------ shared lighting state
 const U = { kMoon: { value: 1 }, kLamp: { value: 0 } };
 const S = { kMoon: 1, kLamp: 0 };
+Object.assign(S, { note: false, curtain: false, tin: false, key: false, drawer: false, polaroid: false, done: false });
 window.setLamp = v => { S.kLamp = Math.max(0, Math.min(1, Number(v) || 0)); U.kLamp.value = S.kLamp; };
 window.setClock = t => { $('#clock').textContent = t; };
 
@@ -173,6 +189,19 @@ room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name ||
 scene.add(room);
 let ready = true;
 
+// ------------------------------------------------------------------ gameplay nodes + time-based tweens
+const getNode = n => { const o = scene.getObjectByName(n); if (!o) console.error('[sunset] node not found:', n); return o || null; };
+const NODE = { drawer: getNode('drawer'), tin: getNode('tin_lid'), cc: getNode('curtain_closed'), co: getNode('curtain_open') };
+if (NODE.co) NODE.co.visible = false;   // start with the curtains closed
+if (NODE.cc) NODE.cc.visible = true;
+const BASE = { drawer: NODE.drawer ? NODE.drawer.position.clone() : null, tin: NODE.tin ? NODE.tin.rotation.clone() : null };
+// Absolute-time tweens complete even when rAF is paused and the low-rate interval drives frame().
+const anims = [];
+function animTo(dur, fn, done) { anims.push({ t0: performance.now(), dur: Math.max(1, dur), fn, done }); }
+function tickAnims(now) { for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; const p = Math.max(0, Math.min(1, (now - a.t0) / a.dur));
+  a.fn(p); if (p >= 1) { anims.splice(i, 1); if (a.done) a.done(); } } }
+const smooth = p => p * p * (3 - 2 * p);
+
 // ------------------------------------------------------------------ audio (all synthesized)
 let AC = null, master;
 function noiseBuf(sec, brown) { const n = AC.sampleRate * sec, b = AC.createBuffer(1, n, AC.sampleRate), d = b.getChannelData(0); let l = 0;
@@ -194,17 +223,128 @@ const sfx = {
 };
 
 // ------------------------------------------------------------------ overlays
-let overlay = false, ovT = 0; const ov = $('#ov');
-function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
-function closeOv() { ov.style.display = 'none'; overlay = false; }
+let overlay = false, ovT = 0, ovMode = 'img', polSide = 'front', polFront = '', polBack = '';
+const ov = $('#ov'), card = $('#card'); let cardT = 0;
+function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; ov.querySelector('.close').textContent = '點一下關閉'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function showPolaroid() { // the same overlay, fed a canvas data URL
+  if (!polFront) polFront = drawPolaroidFront(); if (!polBack) polBack = drawPolaroidBack();
+  showImg(polFront); ovMode = 'polaroid'; polSide = 'front'; ov.querySelector('.close').textContent = '點一下翻面';
+}
+function closeOv() { ov.style.display = 'none'; ovMode = 'img'; overlay = card.style.display === 'flex'; }
+function flipPolaroid() { if (ovMode !== 'polaroid' || polSide !== 'front') return;
+  polSide = 'back'; ovT = performance.now(); $('#ovimg').src = polBack; ov.querySelector('.close').textContent = '點一下關閉';
+  if (!S.polaroid) { S.polaroid = true; setGoal('往客廳'); sfx.paper(); } }
 ov.addEventListener('click', () => { if (performance.now() - ovT < 500) return; // the tap that opened it also fires a click here on phones
+  if (ovMode === 'polaroid' && polSide === 'front') { flipPolaroid(); return; }
   closeOv(); if (!TOUCH && started) lockMouse(); });
 
+function showNote() { overlay = true; cardT = performance.now(); card.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function closeNote() { card.style.display = 'none'; overlay = ov.style.display === 'flex'; }
+card.addEventListener('click', () => { if (performance.now() - cardT < 450) return; closeNote(); if (!TOUCH && started) lockMouse(); });
+function closeOverlays() { if (ov.style.display === 'flex') { if (ovMode === 'polaroid' && polSide === 'front') { flipPolaroid(); return; } closeOv(); }
+  if (card.style.display === 'flex') closeNote(); if (!TOUCH && started) lockMouse(); }
+
+// ------------------------------------------------------------------ hud helpers
+function setGoal(t) { const g = $('#goal'); if (g) g.textContent = t; }
+function giveKey() { const inv = $('#inv'); if (inv) { inv.textContent = '小鑰匙'; inv.classList.add('on'); } }
+let toastTimer = 0;
+function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1900); }
+
+// ------------------------------------------------------------------ polaroid clue art (400x480, drawn at runtime)
+function drawPolaroidFront() {
+  const c = document.createElement('canvas'); c.width = 400; c.height = 480; const g = c.getContext('2d');
+  g.fillStyle = '#f7f1e3'; g.fillRect(0, 0, 400, 480);
+  const px = 24, py = 24, pw = 352, ph = 330;
+  g.fillStyle = '#cbb896'; g.fillRect(px, py, pw, ph);                      // wall
+  g.fillStyle = '#94805f'; g.fillRect(px, py + ph * .64, pw, ph * .36);     // floor
+  g.fillStyle = '#7d6a4e'; g.fillRect(px, py + ph * .64, pw, 6);
+  g.fillStyle = '#a8654f'; g.beginPath(); g.ellipse(px + pw * .5, py + ph * .85, pw * .32, ph * .09, 0, 0, Math.PI * 2); g.fill();
+  // five frames on the wall
+  const frames = [[.11, .12, .10, .09, '#c97a4a'], [.27, .10, .09, .11, '#7d8f6a'], [.45, .13, .11, .08, '#b9a35e'], [.63, .11, .09, .10, '#7a6b8f'], [.80, .14, .08, .09, '#5f8490']];
+  for (const [fx, fy, fw, fh, col] of frames) { g.fillStyle = '#4a3a2a'; g.fillRect(px + pw * fx - 3, py + ph * fy - 3, pw * fw + 6, ph * fh + 6); g.fillStyle = col; g.fillRect(px + pw * fx, py + ph * fy, pw * fw, ph * fh); }
+  // sofa
+  g.fillStyle = '#6f7f8c'; g.fillRect(px + pw * .07, py + ph * .49, pw * .34, ph * .12);
+  g.fillStyle = '#83919d'; g.fillRect(px + pw * .055, py + ph * .57, pw * .37, ph * .12);
+  g.fillStyle = '#5f6f7c'; g.fillRect(px + pw * .045, py + ph * .53, pw * .045, ph * .16); g.fillRect(px + pw * .37, py + ph * .53, pw * .045, ph * .16);
+  // three potted plants
+  for (const [bx, by] of [[.13, .44], [.30, .47], [.46, .42]]) {
+    const x = px + pw * bx, y = py + ph * by;
+    g.fillStyle = '#4f7a4a';
+    for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(x + Math.cos(i / 6 * 6.28) * 12, y - 14 + Math.sin(i / 6 * 6.28) * 10, 10, 7, i, 0, 6.28); g.fill(); }
+    g.fillStyle = '#a5653f'; g.fillRect(x - 9, y - 2, 18, 16);
+  }
+  // dining table with four chairs
+  const tx = px + pw * .73, ty = py + ph * .68;
+  g.fillStyle = '#9a6a44'; g.beginPath(); g.ellipse(tx, ty - 8, 50, 17, 0, 0, 6.28); g.fill();
+  g.fillStyle = '#7d5232'; g.fillRect(tx - 5, ty, 10, 34);
+  g.fillStyle = '#5f6b52';
+  for (const [dx, dy] of [[-70, -32], [-70, 20], [70, -32], [70, 20]]) { g.fillRect(tx + dx - 13, ty + dy - 13, 26, 26); g.fillStyle = '#6f7b62'; g.fillRect(tx + dx - 13, ty + dy - 20, 26, 9); g.fillStyle = '#5f6b52'; }
+  g.globalAlpha = .05; g.fillStyle = '#3a2a1a';
+  for (let i = 0; i < 180; i++) g.fillRect(px + Math.random() * pw, py + Math.random() * ph, 1.6, 1.6);
+  g.globalAlpha = 1;
+  g.strokeStyle = 'rgba(60,45,30,.5)'; g.lineWidth = 2; g.strokeRect(px, py, pw, ph);
+  g.fillStyle = '#8a7c66'; g.font = '13px "Noto Serif TC",serif'; g.textAlign = 'center'; g.fillText('客廳・午後', 200, 398);
+  return c.toDataURL('image/png');
+}
+function drawPolaroidBack() {
+  const c = document.createElement('canvas'); c.width = 400; c.height = 480; const g = c.getContext('2d');
+  g.fillStyle = '#f4eddd'; g.fillRect(0, 0, 400, 480);
+  g.strokeStyle = 'rgba(120,105,80,.14)'; g.lineWidth = 1;
+  for (let y = 34; y < 460; y += 30) { g.beginPath(); g.moveTo(28, y); g.lineTo(372, y); g.stroke(); }
+  g.save(); g.translate(200, 210); g.rotate(-.035); g.textAlign = 'center';
+  g.fillStyle = '#2f3a52'; g.font = '27px "Noto Serif TC","Songti TC",serif';
+  g.fillText('密碼就在照片裡這個房間', 0, -34); g.fillText('植物、相框、餐椅', 0, 12);
+  g.font = '23px "Noto Serif TC",serif'; g.fillText('——柚子', 62, 98);
+  g.restore();
+  g.globalAlpha = .05; g.fillStyle = '#3a2a1a';
+  for (let i = 0; i < 120; i++) g.fillRect(Math.random() * 400, Math.random() * 480, 1.6, 1.6);
+  g.globalAlpha = 1;
+  return c.toDataURL('image/png');
+}
+
 // ------------------------------------------------------------------ interactions
-let ITEMS = [];
+function readNote() { if (S.note) return; S.note = true; sfx.paper(); showNote(); setGoal('拉開窗簾'); }
+function openCurtain() {
+  if (S.curtain) return; S.curtain = true;
+  if (NODE.cc) NODE.cc.visible = false;
+  if (NODE.co) NODE.co.visible = true;
+  sfx.paper();
+  const l0 = S.kLamp, m0 = S.kMoon;
+  animTo(2000, p => { window.setLamp(l0 + (1 - l0) * p); S.kMoon = m0 + (.7 - m0) * p; });
+  setClock('16:45'); setGoal('光落在哪裡？');
+}
+function openTin() {
+  if (!S.curtain) { toast('太暗了，看不清楚。先拉開窗簾。'); return; }
+  if (S.tin) return; S.tin = true; sfx.click();
+  const finish = () => { if (!S.key) { S.key = true; giveKey(); setGoal('哪裡有鎖？'); sfx.paper(); } };
+  if (NODE.tin && BASE.tin) { const r0 = BASE.tin.x; animTo(600, p => { NODE.tin.rotation.x = r0 - 1.75 * smooth(p); }, finish); }
+  else finish();
+}
+function openDrawer() {
+  if (S.drawer) return;
+  if (!S.key) { toast('上鎖了。需要一把小鑰匙。'); return; }
+  S.drawer = true; sfx.click();
+  const finish = () => { setGoal('往客廳'); showPolaroid(); };
+  if (NODE.drawer && BASE.drawer) { const x0 = BASE.drawer.x; animTo(500, p => { NODE.drawer.position.x = x0 - .28 * smooth(p); }, finish); }
+  else finish();
+}
+function useDoor() {
+  if (S.done) return;
+  if (!S.polaroid) { toast('還不能走，先找到線索。'); return; }
+  S.done = true; if (document.pointerLockElement) document.exitPointerLock(); sfx.click();
+  const e = $('#end'); if (e) { e.style.opacity = 1; e.style.pointerEvents = 'auto'; }
+}
+
+let ITEMS = [
+  { p: B(1.2, 2.15, .65), r: .7, label: () => S.note ? '' : '紙條', act: readNote },
+  { p: B(-.2, .55, 1.3), r: .8, label: () => S.curtain ? '' : '窗簾', act: openCurtain },
+  { p: B(-.6, 4.62, 1.05), r: .6, label: () => S.tin ? '' : (S.curtain ? '鐵盒' : '太暗了，看不清楚'), act: openTin },
+  { p: B(1.35, 1.12, .45), r: .6, label: () => S.drawer ? '' : (S.key ? '抽屜' : '上鎖了'), act: openDrawer },
+  { p: B(1.6, 4.55, 1.0), r: .7, label: () => S.done ? '' : (S.polaroid ? '離開房間' : '還不能走，先找到線索'), act: useDoor },
+];
 let focus = null;
 function pickFocus() {
-  if (overlay) { focus = null; $('#act').classList.remove('on'); return; }
+  if (overlay || S.done) { focus = null; $('#act').classList.remove('on'); return; }
   const f = new THREE.Vector3(); camera.getWorldDirection(f); let best = null, bs = 1e9;
   for (const it of ITEMS) { const lb = it.label(); if (!lb) continue; const d = it.p.clone().sub(camera.position); const dist = d.length(); if (dist > 2.1) continue;
     const ang = f.angleTo(d); const lim = Math.atan(it.r / dist) + .1; if (ang > lim) continue; const sc = ang / lim + dist * .2; if (sc < bs) { bs = sc; best = it; } }
@@ -212,13 +352,26 @@ function pickFocus() {
 }
 function doAct() { if (focus && !overlay) focus.act(); }
 $('#act').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); doAct(); });
-addEventListener('keydown', e => { if (overlay && (e.key === 'Escape' || e.key === 'e')) closeOv(); else if (e.code === 'KeyE') doAct(); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (overlay) closeOverlays(); return; }
+  if (e.code === 'KeyE') {
+    if (overlay) { if (ov.style.display === 'flex' && ovMode === 'polaroid' && polSide === 'front') flipPolaroid(); else closeOverlays(); }
+    else doAct();
+  }
+});
 
 // ------------------------------------------------------------------ player
 const P = { x: 0, z: -4.3, yaw: Math.PI, pitch: -.05, eye: 1.45 };
 { const sp = B(SC.start.x, SC.start.y, 0); P.x = sp.x; P.z = sp.z; P.yaw = SC.start.yaw; }
 const BB = SC.bounds;
-let OB = [], OC = [], BOUNDS = { x0: BB[0] + .25, x1: BB[1] - .25, z0: -(BB[3] - .25), z1: -(BB[2] + .25) };
+// OB rectangles in three coords: Blender [x0,x1,y0,y1] -> [x0,x1,-y1,-y0]
+let OB = [
+  [0, 2, -2.9, -1.4],      // bed
+  [1.5, 2, -1.35, -.9],    // nightstand
+  [-2, -1.4, -2.2, -1.0],  // desk
+  [-2, -1.2, -4.2, -3.0],  // wardrobe
+  [.3, 1.15, -4.7, -4.0],  // boxes (clear of the door walkway)
+], OC = [], BOUNDS = { x0: BB[0] + .25, x1: BB[1] - .25, z0: -(BB[3] - .25), z1: -(BB[2] + .25) };
 const keys = {}; addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
 function collide(nx, nz) {
   const R = .22; nx = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, nx)); nz = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, nz));
@@ -230,7 +383,7 @@ function collide(nx, nz) {
 let started = false;
 // pointer lock where the host allows it; drag-to-look always works (the claude.ai frame refuses pointer lock)
 let lockOK = true;
-function lockMouse() { if (!lockOK) return; try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => { lockOK = false; $('#hint').textContent = 'WASD 移動　拖曳滑鼠 看'; }); } catch (e) { lockOK = false; } }
+function lockMouse() { if (!lockOK) return; try { const p = renderer.domElement.requestPointerLock(); if (p && p.catch) p.catch(() => { lockOK = false; $('#hint').textContent = 'WASD 移動　拖曳看　E 互動'; }); } catch (e) { lockOK = false; } }
 renderer.domElement.addEventListener('click', () => { if (started && !TOUCH && !overlay) lockMouse(); });
 const drag = { on: false, x: 0, y: 0 };
 renderer.domElement.addEventListener('mousedown', e => { drag.on = true; drag.x = e.clientX; drag.y = e.clientY; });
@@ -266,8 +419,9 @@ $('#black').addEventListener('click', () => {
 let last = performance.now(), stepAcc = 0;
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000); last = now;
+  tickAnims(now);
   // movement
-  if (started && !overlay) {
+  if (started && !overlay && !S.done) {
     let fx = 0, fz = 0; if (keys.KeyW || keys.ArrowUp) fz -= 1; if (keys.KeyS || keys.ArrowDown) fz += 1; if (keys.KeyA || keys.ArrowLeft) fx -= 1; if (keys.KeyD || keys.ArrowRight) fx += 1;
     fx += joy.x; fz += joy.y; const m = Math.min(1, Math.hypot(fx, fz));
     if (m > .05) { const sp = 1.35 * dt * m / Math.hypot(fx, fz); const c = Math.cos(P.yaw), s = Math.sin(P.yaw);
@@ -284,7 +438,15 @@ const loop = now => { frame(now); requestAnimationFrame(loop); };
 requestAnimationFrame(loop);
 // background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
 setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
-window.__S = () => ({ x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready });
+window.__S = () => ({
+  note: S.note, curtain: S.curtain, tin: S.tin, key: S.key, drawer: S.drawer, polaroid: S.polaroid, done: S.done,
+  lamp: S.kLamp, pos: { x: P.x, y: -P.z }, label: (focus && !overlay && focus.label) ? focus.label() : '',
+  x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready,
+});
+if (/#test/.test(location.hash)) window.__tp = (x, y, yaw) => {
+  const p = B(x, y, 0); P.x = p.x; P.z = p.z; if (yaw != null) P.yaw = yaw; stepAcc = 0;
+  camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+};
 </script>
 </body>
 </html>
