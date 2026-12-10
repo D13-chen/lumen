@@ -1,6 +1,6 @@
 """Render three fixed views of a baked room in the real web page (Playwright/Edge).
 
-usage: python -X utf8 tools/shot_views.py <bake dir> [prefix T1]
+usage: python -X utf8 tools/shot_views.py <bake dir> [prefix T1] [--exp N]
 <bake dir> may be relative to sunset/. Builds bake/view/ (next to the bake dir), serves it
 on :8793, opens http://localhost:8793/#test, and saves renders/<prefix>-1-window.png,
 -2-bed.png and -3-shelf.png. Prints SHOTS OK on success."""
@@ -10,7 +10,13 @@ from playwright.sync_api import sync_playwright
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUNSET = os.path.dirname(HERE)
 args = sys.argv[1:]
-assert args, "usage: shot_views.py <bake dir> [prefix]"
+exp = None
+if "--exp" in args:
+    i = args.index("--exp")
+    assert i + 1 < len(args), "usage: shot_views.py <bake dir> [prefix] [--exp N]"
+    exp = args[i + 1]
+    args = args[:i] + args[i + 2:]
+assert args, "usage: shot_views.py <bake dir> [prefix] [--exp N]"
 bake = os.path.abspath(args[0] if os.path.isabs(args[0]) else os.path.join(SUNSET, args[0]))
 prefix = args[1] if len(args) > 1 else "T1"
 view = os.path.join(os.path.dirname(bake), "view")
@@ -24,7 +30,7 @@ shutil.copy2(os.path.join(SUNSET, "web", "index.html"), os.path.join(view, "inde
 subprocess.run([sys.executable, "-X", "utf8", os.path.join(HERE, "pack_web.py"), bake, "bedroom", view], check=True)
 
 PORT = 8793
-URL = f"http://localhost:{PORT}/#test"
+URL = f"http://localhost:{PORT}/#test" + (f"&exp={exp}" if exp is not None else "")
 errors = []
 
 def wait_for(f, expr, t):
