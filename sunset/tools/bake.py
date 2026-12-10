@@ -16,7 +16,7 @@ What it does, in order:
  6. saves the raw float layers plus world position/normal guides as .npy (lm_filter.py denoises and encodes them);
  7. simplifies materials (albedo image + tint in extras), joins the static mesh and exports glTF (attic.gltf + images).
 The page computes albedo * (moon * kMoon + lamp * kLamp) and tone-maps it."""
-import bpy, bmesh, sys, os, json, math, time
+import bpy, bmesh, sys, os, json, math, time, re
 import numpy as np
 from mathutils import Vector
 
@@ -29,7 +29,8 @@ W2, L2, KNEE, WALL = 2.2, 3.0, 0.9, 0.2
 def roof_z(x): return KNEE + (W2 - abs(x))
 SC = bpy.context.scene
 # DYNAMIC: exported as their own nodes (the page moves them); SPLIT: hidden while the rest bakes (so what is behind them is lit
-# when they open), then baked on their own; DEC: extra decimation ratios by mesh name; ROOM: interior box for the outside cull.
+# when they open), then baked on their own; DEC: extra decimation ratios by mesh name; DEC_PREFIX: ratios by name prefix;
+# DEC_SUFFIX: also match after stripping a trailing ".001"-style suffix; ROOM: interior box for the outside cull.
 # LAYERS: {name: {lights: [...], world: bool, hide: [...]}} (missing: moon = every light but the lamp + world, lamp = lamp only);
 # OPEN: bake pose of a split object (number = z rotation, or dict {rot_z/rot_x/rot_y, loc} offset from the export pose).
 SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapring"}, "SPLIT": ["treasure_chest_lid"], "OPEN": {}, "DEC": {}, "ROOM": None},
@@ -41,7 +42,12 @@ SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapr
                       "OPEN": {"drawer": {"loc": (-.28, 0, 0)}, "tin_lid": {"rot_x": -1.75}},
                       "ROOM": (-2, 2, 0, 4.8, 0, 2.6),  # x0, x1, y0, y1, z0, z1
                       "DYNAMIC": {"drawer", "tin_lid", "curtain_closed", "curtain_open"},
-                      "SPLIT": ["drawer", "tin_lid"], "DEC": {}}}
+                      "SPLIT": ["drawer", "tin_lid"],
+                      "DEC": {"potted_plant_01_leaves": .15, "potted_plant_01_pebbles": .05, "potted_plant_01_stem": .5,
+                              "potted_plant_01_pot": .5, "curtain_open": .8, "curtain_closed": .8,
+                              "desk_lamp_arm_01": .3, "wicker_basket_01": .3, "WoodenChair_01": .4, "alarm_clock_01": .3,
+                              "cardboard_box_01": .25},
+                      "DEC_PREFIX": {"wardrobe_coat_": .3, "book_encyclopedia_set_01_": .3}, "DEC_SUFFIX": True}}
 CFG = SCENES[SCENE]
 LAMP_NAME = "lamp_light"
 def default_layers():
@@ -69,9 +75,21 @@ DEC = {"potted_plant_02_dirt": .06, "treasure_chest_bottom": .3, "treasure_chest
        "vintage_radio_transceiver_cables": .3, "vintage_radio_transceiver_microphone": .3, "vintage_radio_transceiver_antenna": .4,
        "vintage_radio_transceiver_morse_key_base": .4, "pillow": .4, "Rockingchair_01": .6, "potted_plant_02_pot": .5}
 DEC.update(CFG.get("DEC", {}))
+DEC_PREFIX = CFG.get("DEC_PREFIX", {})
+DEC_SUFFIX = CFG.get("DEC_SUFFIX", False)
+def dec_ratio(name):
+    """exact name first; then (if enabled) the name without a .001-style suffix; then the first matching prefix"""
+    if name in DEC: return DEC[name]
+    if DEC_SUFFIX:
+        base = re.sub(r"\.\d+$", "", name)
+        if base in DEC: return DEC[base]
+    for p, r in DEC_PREFIX.items():
+        if name.startswith(p): return r
+    return None
 for o in meshes:
-    if o.name in DEC:
-        m = o.modifiers.new("dec", "DECIMATE"); m.ratio = DEC[o.name]
+    ratio = dec_ratio(o.name)
+    if ratio is not None:
+        m = o.modifiers.new("dec", "DECIMATE"); m.ratio = ratio
         bpy.context.view_layer.objects.active = o; bpy.ops.object.modifier_apply(modifier="dec")
 
 def ours(o): return o.parent is None  # Poly Haven props hang under an empty; our own geometry has no parent
@@ -256,6 +274,9 @@ def bake_layer(name):
     for clear, sel in ((True, [o for o in meshes if o not in split]), (False, split)):
         if not sel: continue
         for o in split: o.hide_render = clear
+        vis = lambda o: not o.hide_render
+        sel = [o for o in sel if vis(o)]
+        if not sel: continue
         bpy.ops.object.select_all(action="DESELECT")
         for o in sel: o.select_set(True)
         bpy.context.view_layer.objects.active = sel[0]
