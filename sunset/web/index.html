@@ -101,12 +101,12 @@ const sceneName = 'bedroom', SC = SCENES[sceneName];
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
-const EXPOSURE = 14;
+const EXPOSURE = 7;
 const m = /[#&]exp=([0-9.]+)/.exec(location.hash);
 renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = m ? parseFloat(m[1]) : EXPOSURE;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 document.body.prepend(renderer.domElement);
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x000000);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf3c58e);
 const camera = new THREE.PerspectiveCamera(TOUCH ? 72 : 66, innerWidth / innerHeight, .03, 80);
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
