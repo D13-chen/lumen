@@ -544,6 +544,10 @@ def import_glb(name):
     return new
 
 # ---------------------------------------------------------------- 3. Bed (bed.glb -> x 0.0..2.0, y 1.4..2.9, head at right wall)
+_bed_glb = os.path.join(GLB, "bed.glb")
+_bed_py = os.path.join(BLENDER_TOOLS, "bed.py")
+if os.path.exists(_bed_glb) and os.path.exists(_bed_py) and os.path.getmtime(_bed_py) > os.path.getmtime(_bed_glb):
+    os.remove(_bed_glb)
 bed_objs = import_glb("bed")
 bed_by_name = {}
 for o in bed_objs:
@@ -580,6 +584,7 @@ M_bed = Matrix.Translation(target_pivot) @ Matrix.Scale(bed_s, 4) @ Matrix.Trans
 for o in (b_frame, b_mat, b_duv):
     o.data.transform(M_bed)
     o.data.update()
+recalc_normals(b_duv)
 
 m_mn2, m_mx2 = world_bbox([b_mat])
 mat_top = m_mx2.z
@@ -590,7 +595,7 @@ hb = box("bed_headboard", (1.96, m_mn2.y - 0.01, 0.22), (1.995, m_mx2.y + 0.01, 
 apply_all()
 
 # Place pillows & cushion on top of the mattress at the headboard end (centered at origin in bed.glb)
-def place_pillow(o, loc_xy, rot_euler_deg, scale_f, z_sink=0.015):
+def place_pillow(o, loc_xy, rot_euler_deg, scale_f, z_sink=0.004):
     o.data.transform(Matrix.Scale(scale_f, 4))
     o.rotation_mode = "XYZ"
     o.rotation_euler = tuple(math.radians(a) for a in rot_euler_deg)
@@ -600,10 +605,11 @@ def place_pillow(o, loc_xy, rot_euler_deg, scale_f, z_sink=0.015):
     cy = (pmn.y + pmx.y) / 2.0
     o.location = Vector((loc_xy[0] - cx, loc_xy[1] - cy, mat_top - pmn.z - z_sink))
     bake_xform(o)
+    recalc_normals(o)
 
-place_pillow(b_p1, (1.68, 1.80), (0.0, -14.0, 4.0), bed_s, 0.018)
-place_pillow(b_p2, (1.69, 2.50), (0.0, -16.0, -5.0), bed_s, 0.018)
-place_pillow(b_cush, (1.40, 2.18), (0.0, -28.0, 12.0), bed_s, 0.012)
+place_pillow(b_p1, (1.71, 1.78), (0.0, -14.0, 4.0), bed_s, 0.004)
+place_pillow(b_p2, (1.72, 2.52), (0.0, -16.0, -5.0), bed_s, 0.004)
+place_pillow(b_cush, (1.49, 2.15), (0.0, -32.0, 10.0), bed_s, 0.004)
 
 # ---------------------------------------------------------------- 4. Door (door.glb -> front wall y = 4.8, x ~1.10..1.90)
 door_objs = import_glb("door")

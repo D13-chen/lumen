@@ -160,20 +160,66 @@ for o in meshes:
     while len(me.uv_layers) > 1: me.uv_layers.remove(me.uv_layers[1])
     if not len(me.uv_layers): me.uv_layers.new(name="uv0")
     lm = me.uv_layers.new(name="lm"); me.uv_layers.active = lm; me.uv_layers[0].active_render = True
+from bpy_extras import bmesh_utils
+CLOTH_EXACT = {"bed_cushion", "bed_duvet"}
+CLOTH_PREFIX = ("bed_pillow", "curtain_", "laundry_", "wardrobe_coat_")
+def is_cloth(name):
+    base = re.sub(r"\.\d+$", "", name)
+    return SCENE == "bedroom" and (base in CLOTH_EXACT or base.startswith(CLOTH_PREFIX))
+
+def split_flipped_uv(o):
+    """Detach any folded-back (opposite 2D winding) faces inside a cloth UV island so islands never self-overlap."""
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.normal_update(); uvl = bm.loops.layers.uv["lm"]
+    moved = 0; off = 100.0
+    for faces in bmesh_utils.bmesh_linked_uv_islands(bm, uvl):
+        if len(faces) <= 1: continue
+        sas = []
+        for f in faces:
+            u = [l[uvl].uv for l in f.loops]
+            sa = 0.5 * sum(u[k].x * u[(k + 1) % len(u)].y - u[(k + 1) % len(u)].x * u[k].y for k in range(len(u)))
+            sas.append(sa)
+        sgn = 1.0 if sum(sas) >= 0 else -1.0
+        bad_set = {f for f, sa in zip(faces, sas) if sa * sgn < -1e-12}
+        if not bad_set or len(bad_set) == len(faces): continue
+        while bad_set:
+            seed = next(iter(bad_set)); comp = []; stack = [seed]; bad_set.remove(seed)
+            while stack:
+                cf = stack.pop(); comp.append(cf)
+                for e in cf.edges:
+                    for nf in e.link_faces:
+                        if nf in bad_set: bad_set.remove(nf); stack.append(nf)
+            n = sum((f.normal * f.calc_area() for f in comp), Vector())
+            n = n.normalized() if n.length > 1e-9 else Vector((0, 0, 1))
+            t = n.orthogonal().normalized(); b = n.cross(t)
+            for f in comp:
+                for l in f.loops:
+                    l[uvl].uv = (l.vert.co.dot(t) + off, l.vert.co.dot(b) + off)
+            off += 10.0; moved += len(comp)
+    if moved: bm.to_mesh(o.data)
+    bm.free()
+    return moved
+
 bpy.ops.object.select_all(action="DESELECT")
 for o in meshes:  # our own geometry: a proper unwrap; Poly Haven props keep their UV0 islands (overlaps get separated by the packer)
     if not ours(o): continue
     o.select_set(True); bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
+    if is_cloth(o.name):
+        bpy.ops.uv.smart_project(angle_limit=math.radians(85), island_margin=0.02, area_weight=0.5, scale_to_bounds=False)
+    else:
+        bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0, area_weight=0.0, scale_to_bounds=False)
     bpy.ops.object.mode_set(mode="OBJECT"); o.select_set(False)
+    if is_cloth(o.name):
+        fl = split_flipped_uv(o)
+        if fl: log("cloth uv detached folded faces", o.name, fl)
 
 # own packer: every UV island scaled to the same texel density (from its 3D area), then shelf-packed into the unit square
-from bpy_extras import bmesh_utils
-isl = []; bms = []
+isl = []; bms = []; cloth_isl = {}
 for o in meshes:
     bm = bmesh.new(); bm.from_mesh(o.data); uvl = bm.loops.layers.uv["lm"]; bms.append((o, bm)); sc = sum(o.matrix_world.to_scale()) / 3
-    for faces in bmesh_utils.bmesh_linked_uv_islands(bm, uvl):
+    islands = bmesh_utils.bmesh_linked_uv_islands(bm, uvl)
+    if is_cloth(o.name): cloth_isl[o.name] = len(islands)
+    for faces in islands:
         a3 = sum(f.calc_area() for f in faces) * sc * sc
         if a3 < 1e-10: continue
         a2 = 0.0
@@ -229,6 +275,7 @@ for it, (px, py) in zip(order, pos):
             a = (l[uvl].uv.x - u0) * sx; b = (l[uvl].uv.y - v0) * sy
             l[uvl].uv = (px + b, py + a) if rot else (px + a, py + b)
 for o, bm in bms: bm.to_mesh(o.data); bm.free()
+if cloth_isl: log("cloth lm islands", cloth_isl)
 log("packed", len(isl), "islands; texels per metre", round(t * RES), "used height", round(hgt, 3))
 lo = [9, 9]; hi = [-9, -9]; tiny = []
 for o in meshes:
