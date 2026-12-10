@@ -1,16 +1,18 @@
 """Bake the attic's lighting into two lightmaps and export the scene for the web page (issue #100).
 
-usage: blender --background night/src/<scene>.blend --python night/tools/bake.py -- <outdir> [res=4096] [samples=256] [nobake] [scene=attic|cellar]
-Per-scene settings (room box for culling, dynamic objects, objects baked in a second pass, extra decimation) are in SCENES;
-the default scene "attic" behaves exactly as before.
+usage: blender --background src/<scene>.blend --python tools/bake.py -- <outdir> [res] [samples] [nobake] [scene=...]
+All outdirs must be absolute paths.
+Per-scene settings (room box for culling, dynamic objects, objects baked in a second pass, extra decimation, per-layer lights /
+world / hidden objects) are in SCENES; scenes without LAYERS use the old moon/lamp defaults, so "attic" behaves exactly as before.
 
 What it does, in order:
  1. drops glass and hidden helper objects, applies modifiers, decimates the heaviest Poly Haven meshes;
  2. deletes the outside faces of the room shell (never seen, would waste atlas space);
  3. gives our own geometry a real UV0 that matches build.py's box projection (Poly Haven props keep theirs);
  4. makes a second UV "lm" for every mesh, packed into one atlas (smart-project only on our own geometry);
- 5. bakes DIFFUSE light (direct + indirect, no albedo) twice: "moon" (sun + sky) and "lamp" (the oil-lamp point light).
-    The chest lid is hidden while the rest bakes, so the chest's inside is lit when the lid opens, then baked on its own;
+ 5. bakes DIFFUSE light (direct + indirect, no albedo) once per LAYERS entry ("moon" and "lamp"): only that layer's
+    lights and world are on and its hide objects are hidden. Split objects are hidden while the rest bakes, so what is
+    behind them is lit, then baked on their own at their OPEN pose;
  6. saves the raw float layers plus world position/normal guides as .npy (lm_filter.py denoises and encodes them);
  7. simplifies materials (albedo image + tint in extras), joins the static mesh and exports glTF (attic.gltf + images).
 The page computes albedo * (moon * kMoon + lamp * kLamp) and tone-maps it."""
@@ -27,13 +29,28 @@ W2, L2, KNEE, WALL = 2.2, 3.0, 0.9, 0.2
 def roof_z(x): return KNEE + (W2 - abs(x))
 SC = bpy.context.scene
 # DYNAMIC: exported as their own nodes (the page moves them); SPLIT: hidden while the rest bakes (so what is behind them is lit
-# when they open), then baked on their own; DEC: extra decimation ratios by mesh name; ROOM: interior box for the outside cull
+# when they open), then baked on their own; DEC: extra decimation ratios by mesh name; ROOM: interior box for the outside cull.
+# LAYERS: {name: {lights: [...], world: bool, hide: [...]}} (missing: moon = every light but the lamp + world, lamp = lamp only);
+# OPEN: bake pose of a split object (number = z rotation, or dict {rot_z/rot_x/rot_y, loc} offset from the export pose).
 SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapring"}, "SPLIT": ["treasure_chest_lid"], "OPEN": {}, "DEC": {}, "ROOM": None},
           "cellar": {"DYNAMIC": {"cab_door", "clock_hour", "clock_min", "int_letter"}, "SPLIT": ["cab_door"], "OPEN": {"cab_door": -1.4},
                      "DEC": {"SchoolDesk_01": .5, "WoodenChair_01": .5, "wicker_basket_02_base": .3, "wicker_basket_02_lid": .3, "Camera_01": .5},
-                     "ROOM": (1.9, 2.4, 2.45)}}  # half width x, half length y, ceiling z
+                     "ROOM": (1.9, 2.4, 2.45)},  # half width x, half length y, ceiling z
+          "bedroom": {"LAYERS": {"moon": {"lights": ["sky_fill"], "world": True, "hide": ["curtain_open"]},
+                                 "lamp": {"lights": ["sun"], "world": False, "hide": ["curtain_closed"]}},
+                      "OPEN": {"drawer": {"loc": (-.28, 0, 0)}, "tin_lid": {"rot_x": -1.75}},
+                      "ROOM": (-2, 2, 0, 4.8, 0, 2.6),  # x0, x1, y0, y1, z0, z1
+                      "DYNAMIC": {"drawer", "tin_lid", "curtain_closed", "curtain_open"},
+                      "SPLIT": ["drawer", "tin_lid"], "DEC": {}}}
 CFG = SCENES[SCENE]
-DYNAMIC = CFG["DYNAMIC"]
+LAMP_NAME = "lamp_light"
+def default_layers():
+    """attic/cellar (no LAYERS): moon = every light but the lamp + world, lamp = the lamp only, world off"""
+    names = [o.name for o in bpy.data.objects if o.type == "LIGHT"]
+    return {"moon": {"lights": [n for n in names if n != LAMP_NAME], "world": True, "hide": []},
+            "lamp": {"lights": [LAMP_NAME], "world": False, "hide": []}}
+LAYERS = CFG.get("LAYERS") or default_layers()
+DYNAMIC = CFG.get("DYNAMIC", set())
 def log(*a): print("[bake]", *a, flush=True)
 
 # ---------------------------------------------------------------- 1. clean up
@@ -51,7 +68,7 @@ DEC = {"potted_plant_02_dirt": .06, "treasure_chest_bottom": .3, "treasure_chest
        "pull_chain_light_socket_chain": .3, "seadogs_compass": .3, "seadogs_compass_lid": .3, "treasure_chest_lock": .3,
        "vintage_radio_transceiver_cables": .3, "vintage_radio_transceiver_microphone": .3, "vintage_radio_transceiver_antenna": .4,
        "vintage_radio_transceiver_morse_key_base": .4, "pillow": .4, "Rockingchair_01": .6, "potted_plant_02_pot": .5}
-DEC.update(CFG["DEC"])
+DEC.update(CFG.get("DEC", {}))
 for o in meshes:
     if o.name in DEC:
         m = o.modifiers.new("dec", "DECIMATE"); m.ratio = DEC[o.name]
@@ -70,9 +87,16 @@ for o in meshes:
         c = mw @ f.calc_center_median(); n = (nmw @ f.normal).normalized()
         sx = 1 if c.x > 0 else -1; sy = 1 if c.y > 0 else -1
         if CFG["ROOM"]:  # a plain box room: faces past the walls / floor / ceiling that face away from the room
-            rx, ry, rz = CFG["ROOM"]
-            out = ((abs(c.x) > rx + .03 and n.x * sx > .7) or (abs(c.y) > ry + .03 and n.y * sy > .7) or
-                   (c.z < -.03 and n.z < -.7) or (c.z > rz + .03 and n.z > .7))
+            room = CFG["ROOM"]
+            if len(room) == 6:  # x0, x1, y0, y1, z0, z1
+                x0, x1, y0, y1, z0, z1 = room
+                out = ((c.x < x0 - .03 and n.x < -.7) or (c.x > x1 + .03 and n.x > .7) or
+                       (c.y < y0 - .03 and n.y < -.7) or (c.y > y1 + .03 and n.y > .7) or
+                       (c.z < z0 - .03 and n.z < -.7) or (c.z > z1 + .03 and n.z > .7))
+            else:
+                rx, ry, rz = room
+                out = ((abs(c.x) > rx + .03 and n.x * sx > .7) or (abs(c.y) > ry + .03 and n.y * sy > .7) or
+                       (c.z < -.03 and n.z < -.7) or (c.z > rz + .03 and n.z > .7))
             if out: kill.append(f)
             continue
         out = (abs(c.y) > L2 + WALL + .02 or
@@ -211,13 +235,19 @@ for m in mats:  # diffuse-only bake: metals would come out black, emission is dr
             n.inputs["Emission Strength"].default_value = 0
             for l in list(n.inputs["Emission Strength"].links): m.node_tree.links.remove(l)
         if n.type == "EMISSION": n.inputs["Strength"].default_value = 0
-lamp = bpy.data.objects["lamp_light"]; moon = bpy.data.objects["moon"]
 bg = SC.world.node_tree.nodes["Background"]; WS = bg.inputs["Strength"].default_value
-log("moon dir", tuple(round(v, 3) for v in moon.matrix_world.to_quaternion() @ Vector((0, 0, -1))), "world", WS, "lamp at", tuple(round(v, 3) for v in lamp.location))
-split = [bpy.data.objects[n] for n in CFG["SPLIT"] if n in bpy.data.objects]
-# OPEN: z rotation (rad) a split object is baked at (its inside face is only seen once it is open, so bake it lit that way); restored before export
-REST = {n: bpy.data.objects[n].rotation_euler.z for n in CFG["OPEN"] if n in bpy.data.objects}
-for n in REST: bpy.data.objects[n].rotation_euler.z = CFG["OPEN"][n]
+split = [bpy.data.objects[n] for n in CFG.get("SPLIT", []) if n in bpy.data.objects]
+# OPEN: the pose a split object is baked at (its inside is only seen once it is open, so bake it lit that way).
+# A number is an absolute z rotation (old attic/cellar behaviour); a dict holds offsets from the export pose.
+def apply_open(o, v):
+    if isinstance(v, dict):
+        o.rotation_euler.x += v.get("rot_x", 0.0); o.rotation_euler.y += v.get("rot_y", 0.0); o.rotation_euler.z += v.get("rot_z", 0.0)
+        if v.get("loc"): o.location = o.location + Vector(v["loc"])
+    else:
+        o.rotation_euler.z = v
+OPEN = CFG.get("OPEN", {})
+REST = {n: (bpy.data.objects[n].rotation_euler.copy(), bpy.data.objects[n].location.copy()) for n in OPEN if n in bpy.data.objects}
+for n in REST: apply_open(bpy.data.objects[n], OPEN[n])
 
 def bake_layer(name):
     t0 = time.time(); im = bpy.data.images.new("lm_" + name, RES, RES, float_buffer=True, alpha=True)
@@ -237,7 +267,7 @@ def bake_layer(name):
     px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
 
 def bake_guide(kind):
-    """world position / normal per texel (EMIT bake), the guides for night/tools/lm_filter.py"""
+    """world position / normal per texel (EMIT bake), the guides for tools/lm_filter.py"""
     gm = bpy.data.materials.new("guide_" + kind); gm.use_nodes = True; N = gm.node_tree.nodes; Lk = gm.node_tree.links
     for n in list(N):
         if n.type != "OUTPUT_MATERIAL": N.remove(n)
@@ -260,20 +290,29 @@ def bake_guide(kind):
     px = np.empty(RES * RES * 4, np.float32); im.pixels.foreach_get(px); return px.reshape(RES, RES, 4)
 
 meta = {"res": RES, "samples": SAMPLES}
+lights = [o for o in bpy.data.objects if o.type == "LIGHT"]
 if not NOBAKE:
-    others = [o for o in bpy.data.objects if o.type == "LIGHT" and o is not lamp]  # the moon layer: every light but the lamp (attic: just 'moon')
-    lamp.hide_render = True; bg.inputs["Strength"].default_value = WS
-    for o in others: o.hide_render = False
-    np.save(os.path.join(OUT, "raw_moon.npy"), bake_layer("moon"))
-    lamp.hide_render = False; bg.inputs["Strength"].default_value = 0
-    for o in others: o.hide_render = True
-    np.save(os.path.join(OUT, "raw_lamp.npy"), bake_layer("lamp"))
+    for name in ("moon", "lamp"):
+        L = LAYERS.get(name)
+        if not L: continue
+        want = set(L.get("lights", []))
+        for o in lights: o.hide_render = o.name not in want
+        bg.inputs["Strength"].default_value = WS if L.get("world") else 0
+        hidden = [(bpy.data.objects[n], bpy.data.objects[n].hide_render) for n in L.get("hide", []) if n in bpy.data.objects]
+        for o, was in hidden: o.hide_render = True
+        for o in lights:
+            if o.name in want:
+                log("layer", name, "light", o.name, "dir", tuple(round(v, 3) for v in o.matrix_world.to_quaternion() @ Vector((0, 0, -1))))
+        log("layer", name, "world", bool(L.get("world")), "hide", [o.name for o, was in hidden])
+        np.save(os.path.join(OUT, "raw_%s.npy" % name), bake_layer(name))
+        for o, was in hidden: o.hide_render = was
+    for o in lights: o.hide_render = False
     bg.inputs["Strength"].default_value = WS
-    for o in others: o.hide_render = False
     for k in ("pos", "nrm"): np.save(os.path.join(OUT, f"raw_{k}.npy"), bake_guide(k))
 json.dump(meta, open(os.path.join(OUT, "bake.json"), "w"))
-for n, z in REST.items(): bpy.data.objects[n].rotation_euler.z = z
-log("raw layers saved; run night/tools/lm_filter.py next")
+for n, (rot, loc) in REST.items():
+    bpy.data.objects[n].rotation_euler = rot; bpy.data.objects[n].location = loc
+log("raw layers saved; run tools/lm_filter.py next")
 
 # ---------------------------------------------------------------- 6. export
 for m in mats:

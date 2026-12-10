@@ -1,6 +1,6 @@
 """Denoise and encode the baked lightmaps (issue #100).
 
-usage: python -X utf8 night/tools/lm_filter.py night/bake/<run> [radius=6] [sigma_pos_cm=3]
+usage: python -X utf8 tools/lm_filter.py <bake dir> [radius=6] [sigma_pos_cm=3]
 Reads raw_moon.npy, raw_lamp.npy (float RGBA, Blender pixel order: bottom row first) and the guides raw_pos.npy / raw_nrm.npy.
 Filter: 3x3 median (fireflies), then a cross-bilateral filter in atlas space whose weights come from world position and
 normal, so it only averages texels of the same surface: islands that sit next to each other in the atlas never mix.
