@@ -53,7 +53,7 @@ SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapr
                                 "lamp": {"lights": ["living_lamp"], "world": False, "hide": []}},
                      "OPEN": {"tv_door": -1.7453},
                      "ROOM": (-2.5, 2.5, 0, 6.0, 0, 2.6),  # x0, x1, y0, y1, z0, z1
-                     "DYNAMIC": {"tv_door"},
+                     "DYNAMIC": {"tv_door", "roof_key"},
                      "SPLIT": ["tv_door"],
                      "DEC": {"potted_plant_01_leaves": .15, "potted_plant_01_pebbles": .05, "potted_plant_01_stem": .5,
                              "potted_plant_01_pot": .5, "potted_plant_02_leaves": .15,
