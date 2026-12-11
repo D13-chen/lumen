@@ -205,7 +205,7 @@ M_WOOD_WR = pbr("wood_wardrobe", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, u
 M_WOOD_WR_BOX = pbr("wood_wardrobe_box", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, sat=0.55)
 M_PLY = pbr("wood_ply", TEX_PLY, 1.0, (0.80, 0.68, 0.54), bump=0.55)
 M_WOOD_NS = pbr("wood_nightstand", TEX_WOOD, 1.2, (0.58, 0.56, 0.54), bump=0.65, sat=0.55)
-M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.58, 0.57, 0.56), bump=0.7, sat=0.55)
+M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.58, 0.57, 0.56), bump=0.7, sat=0.35)
 
 # Fabrics (all mean linear brightness >= 0.13, distinct from wall texture)
 M_CURTAIN = pbr("curtain_linen", TEX_LINEN, 3.0, tint_for(TEX_LINEN, (0.42, 0.35, 0.26)), rough_mul=1.1, bump=0.5, use_uv=True)
@@ -1148,7 +1148,7 @@ wlk.new(wmap.outputs["Result"], wramp.inputs["Fac"])
 wlk.new(wramp.outputs["Color"], bg.inputs["Color"])
 
 # Sun light: golden-hour elevation/azimuth from tools/light_recipe.py (shared by every scene).
-# 20 deg sends the curtain-gap sliver onto the bed/rug; open curtains wash the front floor/shelf zone.
+# 10 deg: open curtains put the sun patch on the shelf tin box (puzzle); the gap sliver crosses the bed edge.
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
 link(sun)
 sun.data.energy = LR.SUN_ENERGY
