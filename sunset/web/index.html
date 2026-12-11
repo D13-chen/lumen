@@ -614,14 +614,23 @@ requestAnimationFrame(loop);
 // background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
 setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
 window.__S = () => ({
-  note: S.note, curtain: S.curtain, tin: S.tin, key: S.key, drawer: S.drawer, polaroid: S.polaroid, done: S.done,
+  note: S.note, curtain: S.curtain, tin: S.tin, key: S.key, drawer: S.drawer, polaroid: S.polaroid,
+  postcard: S.postcard, lockOpen: S.lockOpen, wrong: S.wrong, roofKey: S.roofKey, done: S.done,
   lamp: S.kLamp, pos: { x: P.x, y: -P.z }, label: (focus && !overlay && focus.label) ? focus.label() : '',
-  x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready,
+  x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready, loading,
 });
-if (/#test/.test(location.hash)) window.__tp = (x, y, yaw) => {
-  const p = B(x, y, 0); P.x = p.x; P.z = p.z; if (yaw != null) P.yaw = yaw; stepAcc = 0;
-  camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-};
+if (/#test/.test(location.hash)) {
+  window.__tp = (x, y, yaw, pitch) => {
+    const p = B(x, y, 0); P.x = p.x; P.z = p.z; if (yaw != null) P.yaw = yaw; if (pitch != null) P.pitch = pitch; stepAcc = 0;
+    camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  };
+  window.__code = (a, b, c) => {
+    lockDigits[0] = ((+a || 0) % 10 + 10) % 10;
+    lockDigits[1] = ((+b || 0) % 10 + 10) % 10;
+    lockDigits[2] = ((+c || 0) % 10 + 10) % 10;
+    drawLock();
+  };
+}
 </script>
 </body>
 </html>
