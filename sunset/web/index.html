@@ -54,6 +54,18 @@
   #card .paper{width:min(78vw,330px);background:#efe6d0;color:#332b20;padding:34px 30px 26px;box-sizing:border-box;transform:rotate(-.8deg);
     box-shadow:0 18px 60px rgba(0,0,0,.65);font-size:16px;line-height:2;letter-spacing:.06em;white-space:pre-line}
   #card .paper .tip{margin-top:18px;font-size:11px;opacity:.45;letter-spacing:.2em;text-align:right}
+  #fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s;z-index:14}
+  #lock{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;z-index:13}
+  #lock .box{background:#1c1610;border:1px solid #5a4a36;padding:26px 24px 20px;display:flex;flex-direction:column;align-items:center;gap:18px;color:#e8dcc4;box-shadow:0 18px 60px #000}
+  #lock .title{font-size:14px;letter-spacing:.28em;opacity:.7}
+  #lock .wheels{display:flex;gap:16px}
+  #lock .wheel{display:flex;flex-direction:column;align-items:center;gap:4px}
+  #lock .wheel button{background:none;border:none;color:#e8dcc4;font-size:15px;cursor:pointer;padding:5px 12px;opacity:.75;-webkit-tap-highlight-color:transparent}
+  #lock .wheel b{font:400 34px/1 "Noto Serif TC",serif;min-width:46px;text-align:center;color:#f6edd8;background:#0f0c08;border:1px solid #3a3024;padding:7px 0}
+  #lock .keys{display:flex;gap:14px;margin-top:4px}
+  #lock .keys button{background:none;color:#cbb;border:1px solid #665;padding:7px 22px;letter-spacing:.25em;font-size:13px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #lock.shake .box{animation:lshake .4s}
+  @keyframes lshake{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(8px)}60%{transform:translateX(-6px)}80%{transform:translateX(4px)}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -69,7 +81,14 @@
 <div id="joy"><i></i></div>
 <div id="ov"><img id="ovimg" alt=""><div class="close">點一下關閉</div></div>
 <div id="card"><div class="paper">我把要給你的東西藏起來了。日落前找到它，然後上頂樓。——柚子<div class="tip">點一下收起</div></div></div>
-<div id="end"><h2>待續</h2><p>柚子的房間，就到這裡。</p><button onclick="location.reload()">再玩一次</button></div>
+<div id="end"><h2 id="endh">待續</h2><p id="endp">柚子的房間，就到這裡。</p><button onclick="location.reload()">再玩一次</button></div>
+<div id="lock"><div class="box"><div class="title">電視櫃・密碼鎖</div>
+<div class="wheels">
+<div class="wheel"><button data-i="0" data-d="1" aria-label="上">▲</button><b id="d0">0</b><button data-i="0" data-d="-1" aria-label="下">▼</button></div>
+<div class="wheel"><button data-i="1" data-d="1" aria-label="上">▲</button><b id="d1">0</b><button data-i="1" data-d="-1" aria-label="下">▼</button></div>
+<div class="wheel"><button data-i="2" data-d="1" aria-label="上">▲</button><b id="d2">0</b><button data-i="2" data-d="-1" aria-label="下">▼</button></div>
+</div><div class="keys"><button id="lockOk">確定</button><button id="lockX">關閉</button></div></div></div>
+<div id="fade"></div>
 <div id="black"><h1>日落之前</h1><p>柚子的房間・16:30</p><div class="go" id="go">載入中…</div><div id="load"><i></i></div></div>
 <script type="module">
 import * as THREE from 'three';
@@ -94,8 +113,16 @@ const SCENES = {
     start: { x: 1.6, y: 4.2, yaw: Math.PI }, // Blender coords, converted by B(); faces the window on the back wall
     bounds: [-2, 2, 0, 4.8],                 // Blender x0, x1, y0, y1 (inset .25 applied below)
   },
+  living: {
+    dir: 'assets/living/', json: 'living.json',
+    start: { x: 2.1, y: 5.2, yaw: Math.PI / 2 }, // player_start, facing -X
+    bounds: [-2.5, 2.5, 0, 6],
+  },
 };
-const sceneName = 'bedroom', SC = SCENES[sceneName];
+const sceneQ = /[#&]scene=([a-z]+)/.exec(location.hash);
+let sceneName = sceneQ && SCENES[sceneQ[1]] ? sceneQ[1] : 'bedroom';
+let SC = SCENES[sceneName];
+let loading = false;
 
 // ------------------------------------------------------------------ renderer
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -117,7 +144,7 @@ addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); ca
 // ------------------------------------------------------------------ shared lighting state
 const U = { kMoon: { value: 1 }, kLamp: { value: 0 } };
 const S = { kMoon: 1, kLamp: 0 };
-Object.assign(S, { note: false, curtain: false, tin: false, key: false, drawer: false, polaroid: false, done: false });
+Object.assign(S, { note: false, curtain: false, tin: false, key: false, drawer: false, polaroid: false, postcard: false, lockOpen: false, wrong: 0, roofKey: false, done: false });
 window.setLamp = v => { S.kLamp = Math.max(0, Math.min(1, Number(v) || 0)); U.kLamp.value = S.kLamp; };
 window.setClock = t => { $('#clock').textContent = t; };
 
@@ -144,14 +171,35 @@ async function loadScene(url, base, loader = new GLTFLoader(), step = true) {
 }
 // start the assets only after the frame's load event: in case the host's "took too long" page waits on it (unconfirmed); 3 s cap
 if (document.readyState !== 'complete') await new Promise(r => { addEventListener('load', r, { once: true }); setTimeout(r, 3000); });
-let meta, lmMoon, lmLamp, gltf;
-try {
-  [meta, lmMoon, lmLamp, gltf] = await Promise.all([
-    fetch(SC.dir + 'lm.json').then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r.json(); }).then(j => (tick(), j)),
-    loadLM(SC.dir + 'lm_moon.png'), loadLM(SC.dir + 'lm_lamp.png'),
-    loadScene(SC.dir + SC.json, SC.dir),
+let meta, lmMoon, lmLamp, gltf, room = null, roomEnv = null, byName = {};
+async function loadRoom(name, step) {
+  const cfg = SCENES[name];
+  const [m0, a0, b0, g0] = await Promise.all([
+    fetch(cfg.dir + 'lm.json').then(r => { if (!r.ok) throw new Error(r.status + ' ' + r.url); return r.json(); }).then(j => (step && tick(), j)),
+    loadLM(cfg.dir + 'lm_moon.png', texLoader, step), loadLM(cfg.dir + 'lm_lamp.png', texLoader, step),
+    loadScene(cfg.dir + cfg.json, cfg.dir, new GLTFLoader(), step),
   ]);
-} catch (e) { fail(e && e.message || e); throw e; }
+  meta = m0; lmMoon = a0; lmLamp = b0; gltf = g0;
+}
+function mountRoom() {
+  roomEnv = { lmMoon, lmLamp, meta, mats: new Map() };
+  room = gltf.scene; byName = {};
+  room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material, roomEnv); if (fl) o.visible = false; } byName[o.name] = o; });
+  scene.add(room);
+}
+function disposeRoom() {
+  if (!room) return;
+  scene.remove(room);
+  const tex = new Set(), mats = new Set();
+  room.traverse(o => { if (!o.isMesh) return; if (o.geometry) o.geometry.dispose();
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    for (const mm of ms) { if (!mm) continue; mats.add(mm);
+      if (mm.uniforms) for (const k of ('map lmA lmB').split(' ')) { const t = mm.uniforms[k] && mm.uniforms[k].value; if (t && t.isTexture) tex.add(t); } } });
+  for (const mm of mats) mm.dispose();
+  for (const t of tex) t.dispose();
+  room = null; roomEnv = null; byName = {};
+}
+try { await loadRoom(sceneName, true); } catch (e) { fail(e && e.message || e); throw e; }
 
 const VS = `varying vec2 vUv; varying vec2 vUv1; varying vec3 vW;
   void main(){ vUv = uv; vUv1 = uv1; vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -186,18 +234,27 @@ function bakedMat(src, env) {
   });
   env.mats.set(src, m); return m;
 }
-const roomEnv = { lmMoon, lmLamp, meta, mats: new Map() };
-const room = gltf.scene; const byName = {};
-room.traverse(o => { if (o.isMesh) { const fl = /flame/i.test(o.material.name || ''); o.material = bakedMat(o.material, roomEnv); if (fl) o.visible = false; } byName[o.name] = o; });
-scene.add(room);
+mountRoom();
 let ready = true;
 
 // ------------------------------------------------------------------ gameplay nodes + time-based tweens
 const getNode = n => { const o = scene.getObjectByName(n); if (!o) console.error('[sunset] node not found:', n); return o || null; };
-const NODE = { drawer: getNode('drawer'), tin: getNode('tin_lid'), cc: getNode('curtain_closed'), co: getNode('curtain_open') };
-if (NODE.co) NODE.co.visible = false;   // start with the curtains closed
-if (NODE.cc) NODE.cc.visible = true;
-const BASE = { drawer: NODE.drawer ? NODE.drawer.position.clone() : null, tin: NODE.tin ? NODE.tin.rotation.clone() : null };
+let NODE = {}, BASE = {};
+const TV_OPEN = -1.7453;
+function setupNodes() {
+  if (sceneName === 'bedroom') {
+    NODE = { drawer: getNode('drawer'), tin: getNode('tin_lid'), cc: getNode('curtain_closed'), co: getNode('curtain_open') };
+    if (NODE.co) NODE.co.visible = false;   // start with the curtains closed
+    if (NODE.cc) NODE.cc.visible = true;
+    BASE = { drawer: NODE.drawer ? NODE.drawer.position.clone() : null, tin: NODE.tin ? NODE.tin.rotation.clone() : null };
+  } else {
+    NODE = { tv: getNode('tv_door'), roofKey: getNode('roof_key') };
+    if (NODE.tv) NODE.tv.rotation.set(0, 0, 0);   // baked open; turn it back to the closed pose
+    if (NODE.roofKey) NODE.roofKey.visible = false;
+    BASE = { tv: NODE.tv ? NODE.tv.rotation.clone() : null };
+  }
+}
+setupNodes();
 // Absolute-time tweens complete even when rAF is paused and the low-rate interval drives frame().
 const anims = [];
 function animTo(dur, fn, done) { anims.push({ t0: performance.now(), dur: Math.max(1, dur), fn, done }); }
@@ -227,7 +284,7 @@ const sfx = {
 
 // ------------------------------------------------------------------ overlays
 let overlay = false, ovT = 0, ovMode = 'img', polSide = 'front', polFront = '', polBack = '';
-const ov = $('#ov'), card = $('#card'); let cardT = 0;
+const ov = $('#ov'), card = $('#card'), lockEl = $('#lock'), fadeEl = $('#fade'); let cardT = 0;
 function showImg(src) { overlay = true; ovT = performance.now(); $('#ovimg').src = src; ov.querySelector('.close').textContent = '點一下關閉'; ov.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
 function showPolaroid() { // the same overlay, fed a canvas data URL
   if (!polFront) polFront = drawPolaroidFront(); if (!polBack) polBack = drawPolaroidBack();
@@ -241,10 +298,14 @@ ov.addEventListener('click', () => { if (performance.now() - ovT < 500) return; 
   if (ovMode === 'polaroid' && polSide === 'front') { flipPolaroid(); return; }
   closeOv(); if (!TOUCH && started) lockMouse(); });
 
-function showNote() { overlay = true; cardT = performance.now(); card.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock(); }
+function showNote(text) {
+  if (text) { const p = card.querySelector('.paper'); p.textContent = text; const tip = document.createElement('div'); tip.className = 'tip'; tip.textContent = '點一下收起'; p.appendChild(tip); }
+  overlay = true; cardT = performance.now(); card.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock();
+}
 function closeNote() { card.style.display = 'none'; overlay = ov.style.display === 'flex'; }
 card.addEventListener('click', () => { if (performance.now() - cardT < 450) return; closeNote(); if (!TOUCH && started) lockMouse(); });
-function closeOverlays() { if (ov.style.display === 'flex') { if (ovMode === 'polaroid' && polSide === 'front') { flipPolaroid(); return; } closeOv(); }
+function closeOverlays() { if (lockEl.style.display === 'flex') { closeLock(); return; }
+  if (ov.style.display === 'flex') { if (ovMode === 'polaroid' && polSide === 'front') { flipPolaroid(); return; } closeOv(); }
   if (card.style.display === 'flex') closeNote(); if (!TOUCH && started) lockMouse(); }
 
 // ------------------------------------------------------------------ hud helpers
@@ -252,6 +313,36 @@ function setGoal(t) { const g = $('#goal'); if (g) g.textContent = t; }
 function giveKey() { const inv = $('#inv'); if (inv) { inv.textContent = '小鑰匙'; inv.classList.add('on'); } }
 let toastTimer = 0;
 function toast(msg) { const t = $('#toast'); if (!t) return; t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1900); }
+
+// ------------------------------------------------------------------ tv cabinet lock
+const LOCK_CODE = '354';
+const lockDigits = [0, 0, 0];
+function drawLock() { for (let i = 0; i < 3; i++) $('#d' + i).textContent = lockDigits[i]; }
+function openLock() {
+  if (S.lockOpen || loading) return;
+  overlay = true; drawLock(); lockEl.style.display = 'flex'; if (document.pointerLockElement) document.exitPointerLock();
+}
+function closeLock() {
+  lockEl.style.display = 'none'; overlay = ov.style.display === 'flex' || card.style.display === 'flex';
+  if (!TOUCH && started) lockMouse();
+}
+function shakeLock() { lockEl.classList.remove('shake'); void lockEl.offsetWidth; lockEl.classList.add('shake'); setTimeout(() => lockEl.classList.remove('shake'), 450); }
+function tryLock() {
+  if (S.lockOpen) return;
+  if (lockDigits.join('') !== LOCK_CODE) { S.wrong += 1; toast('不對。'); shakeLock(); return; }
+  S.lockOpen = true; closeLock(); sfx.click();
+  const finish = () => { if (NODE.roofKey) NODE.roofKey.visible = true; setGoal('拿頂樓鑰匙'); };
+  if (NODE.tv) { const r0 = NODE.tv.rotation.y; animTo(600, p => { NODE.tv.rotation.y = r0 + (TV_OPEN - r0) * smooth(p); }, finish); }
+  else finish();
+}
+lockEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.id === 'lockOk') { tryLock(); return; }
+  if (b.id === 'lockX') { closeLock(); return; }
+  const i = +b.dataset.i, d = +b.dataset.d;
+  if (i >= 0 && i < 3) { lockDigits[i] = (lockDigits[i] + d + 10) % 10; drawLock(); sfx.click(); }
+});
 
 // ------------------------------------------------------------------ polaroid clue art (400x480, drawn at runtime)
 function drawPolaroidFront() {
@@ -332,22 +423,56 @@ function openDrawer() {
   else finish();
 }
 function useDoor() {
-  if (S.done) return;
+  if (S.done || loading) return;
   if (!S.polaroid) { toast('還不能走，先找到線索。'); return; }
+  sfx.click();
+  enterScene('living');
+}
+function readPostcard() {
+  if (S.postcard || loading) return;
+  S.postcard = true; sfx.paper();
+  showNote('柚子：我先上頂樓了。\n鑰匙鎖在電視櫃裡，密碼是那張拍立得裡的東西。\n—— 日落前來找我');
+}
+function toggleLamp() {
+  if (loading) return;
+  const to = S.kLamp > .5 ? 0 : 1, from = S.kLamp;
+  sfx.click();
+  animTo(400, p => { S.kLamp = from + (to - from) * smooth(p); });
+}
+function takeRoofKey() {
+  if (S.roofKey || !S.lockOpen || loading) return;
+  S.roofKey = true; if (NODE.roofKey) NODE.roofKey.visible = false;
+  const inv = $('#inv'); if (inv) { inv.textContent = '頂樓鑰匙'; inv.classList.add('on'); }
+  sfx.paper(); setGoal('上頂樓');
+}
+function useRoofDoor() {
+  if (S.done || loading) return;
+  if (!S.roofKey) { toast('鎖著。要一把鑰匙。'); return; }
   S.done = true; if (document.pointerLockElement) document.exitPointerLock(); sfx.click();
-  const e = $('#end'); if (e) { e.style.opacity = 1; e.style.pointerEvents = 'auto'; }
+  const e = $('#end');
+  if (e) { $('#endh').textContent = '待續 —— 頂樓'; $('#endp').textContent = '通往頂樓的門開了，柚子就在上面。'; e.style.opacity = 1; e.style.pointerEvents = 'auto'; }
 }
 
-let ITEMS = [
-  { p: B(1.2, 2.15, .65), r: .7, label: () => S.note ? '' : '紙條', act: readNote },
-  { p: B(-.2, .55, 1.3), r: .8, label: () => S.curtain ? '' : '窗簾', act: openCurtain },
-  { p: B(-.6, 4.62, 1.05), r: .6, label: () => S.tin ? '' : (S.curtain ? '鐵盒' : '太暗了，看不清楚'), act: openTin },
-  { p: B(1.35, 1.12, .45), r: .6, label: () => S.drawer ? '' : (S.key ? '抽屜' : '上鎖了'), act: openDrawer },
-  { p: B(1.6, 4.55, 1.0), r: .7, label: () => S.done ? '' : (S.polaroid ? '離開房間' : '還不能走，先找到線索'), act: useDoor },
-];
+let ITEMS = [];
+function setItems() {
+  ITEMS = sceneName === 'bedroom' ? [
+    { p: B(1.2, 2.15, .65), r: .7, label: () => S.note ? '' : '紙條', act: readNote },
+    { p: B(-.2, .55, 1.3), r: .8, label: () => S.curtain ? '' : '窗簾', act: openCurtain },
+    { p: B(-.6, 4.62, 1.05), r: .6, label: () => S.tin ? '' : (S.curtain ? '鐵盒' : '太暗了，看不清楚'), act: openTin },
+    { p: B(1.35, 1.12, .45), r: .6, label: () => S.drawer ? '' : (S.key ? '抽屜' : '上鎖了'), act: openDrawer },
+    { p: B(1.6, 4.55, 1.0), r: .7, label: () => S.done ? '' : (S.polaroid ? '離開房間' : '還不能走，先找到線索'), act: useDoor },
+  ] : [
+    { p: B(.72, 2.82, .55), r: .7, label: () => S.postcard ? '' : '明信片', act: readPostcard },
+    { p: B(-1.9, 2.0, 1.15), r: .7, label: () => S.kLamp > .5 ? '關立燈' : '開立燈', act: toggleLamp },
+    { p: B(2.25, 3.0, .95), r: .8, label: () => S.lockOpen ? '' : '電視櫃・密碼鎖', act: openLock },
+    { p: B(2.31, 3.3, .35), r: .6, label: () => (S.lockOpen && !S.roofKey) ? '頂樓鑰匙' : '', act: takeRoofKey },
+    { p: B(-1.85, 5.9, 1.2), r: .8, label: () => S.done ? '' : '頂樓的門', act: useRoofDoor },
+  ];
+}
+setItems();
 let focus = null;
 function pickFocus() {
-  if (overlay || S.done) { focus = null; $('#act').classList.remove('on'); return; }
+  if (overlay || S.done || loading) { focus = null; $('#act').classList.remove('on'); return; }
   const f = new THREE.Vector3(); camera.getWorldDirection(f); let best = null, bs = 1e9;
   for (const it of ITEMS) { const lb = it.label(); if (!lb) continue; const d = it.p.clone().sub(camera.position); const dist = d.length(); if (dist > 2.1) continue;
     const ang = f.angleTo(d); const lim = Math.atan(it.r / dist) + .1; if (ang > lim) continue; const sc = ang / lim + dist * .2; if (sc < bs) { bs = sc; best = it; } }
@@ -365,16 +490,42 @@ addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ player
 const P = { x: 0, z: -4.3, yaw: Math.PI, pitch: -.05, eye: 1.45 };
-{ const sp = B(SC.start.x, SC.start.y, 0); P.x = sp.x; P.z = sp.z; P.yaw = SC.start.yaw; }
-const BB = SC.bounds;
+let OB = [], OC = [], BOUNDS = { x0: 0, x1: 0, z0: 0, z1: 0 };
 // OB rectangles in three coords: Blender [x0,x1,y0,y1] -> [x0,x1,-y1,-y0]
-let OB = [
-  [0, 2, -2.9, -1.4],      // bed
-  [1.5, 2, -1.35, -.9],    // nightstand
-  [-2, -1.4, -2.2, -1.0],  // desk
-  [-2, -1.2, -4.2, -3.0],  // wardrobe
-  [.3, 1.15, -4.7, -4.0],  // boxes (clear of the door walkway)
-], OC = [], BOUNDS = { x0: BB[0] + .25, x1: BB[1] - .25, z0: -(BB[3] - .25), z1: -(BB[2] + .25) };
+const SCENE_OB = {
+  bedroom: [
+    [0, 2, -2.9, -1.4],      // bed
+    [1.5, 2, -1.35, -.9],    // nightstand
+    [-2, -1.4, -2.2, -1.0],  // desk
+    [-2, -1.2, -4.2, -3.0],  // wardrobe
+    [.3, 1.15, -4.7, -4.0],  // boxes (clear of the door walkway)
+  ],
+  living: [
+    [-1.05, -.15, -4.0, -2.0],  // sofa
+    [.4, 1.1, -3.6, -2.4],      // coffee table
+    [1.9, 2.5, -3.6, -2.4],     // tv cabinet
+    [-1.9, -.1, -5.25, -4.25],  // dining table
+    [.55, 2.38, -5.99, -5.4],   // kitchen bar
+    [1.87, 2.29, -4.77, -4.35], // moving box 1
+    [1.44, 1.8, -4.43, -4.07],  // moving box 2
+  ],
+};
+const SCENE_OC = {
+  bedroom: [],
+  living: [
+    [-1.9, -2.0, .28],          // floor lamp
+    [-2.0, -.6, .3],            // plant 1
+    [-2.1, -4.2, .3],           // plant 2
+    [-1.45, -3.95, .3], [-.55, -3.95, .3], [-1.45, -5.55, .3], [-.55, -5.55, .3], // dining chairs
+  ],
+};
+function setSceneCollision() {
+  const BB = SC.bounds;
+  OB = SCENE_OB[sceneName] || []; OC = SCENE_OC[sceneName] || [];
+  BOUNDS = { x0: BB[0] + .25, x1: BB[1] - .25, z0: -(BB[3] - .25), z1: -(BB[2] + .25) };
+}
+setSceneCollision();
+{ const sp = B(SC.start.x, SC.start.y, 0); P.x = sp.x; P.z = sp.z; P.yaw = SC.start.yaw; }
 const keys = {}; addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
 function collide(nx, nz) {
   const R = .22; nx = Math.max(BOUNDS.x0, Math.min(BOUNDS.x1, nx)); nz = Math.max(BOUNDS.z0, Math.min(BOUNDS.z1, nz));
@@ -382,6 +533,27 @@ function collide(nx, nz) {
     if (d < R) { if (d > 1e-5) { nx = cx + dx / d * R; nz = cz + dz / d * R; } } }
   for (const [x, z, r] of OC) { const dx = nx - x, dz = nz - z, d = Math.hypot(dx, dz); if (d < r + R && d > 1e-5) { nx = x + dx / d * (r + R); nz = z + dz / d * (r + R); } }
   return [nx, nz];
+}
+function placeAtStart() {
+  const sp = B(SC.start.x, SC.start.y, 0); P.x = sp.x; P.z = sp.z; P.yaw = SC.start.yaw; P.pitch = -.05; stepAcc = 0;
+  camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+}
+async function enterScene(name) {
+  if (loading || !SCENES[name] || name === sceneName) return;
+  loading = true; focus = null; $('#act').classList.remove('on');
+  fadeEl.style.opacity = 1;
+  await new Promise(r => setTimeout(r, 600));
+  disposeRoom();
+  try { await loadRoom(name, false); } catch (e) { fail(e && e.message || e); loading = false; fadeEl.style.opacity = 0; return; }
+  sceneName = name; SC = SCENES[name];
+  mountRoom(); setupNodes(); setItems(); setSceneCollision();
+  S.postcard = false; S.lockOpen = false; S.wrong = 0; S.roofKey = false; S.done = false;
+  S.kMoon = 1; S.kLamp = 0; U.kMoon.value = 1; U.kLamp.value = 0;
+  const inv = $('#inv'); if (inv) { inv.textContent = ''; inv.classList.remove('on'); }
+  placeAtStart();
+  setGoal('找出密碼'); setClock('17:10');
+  await new Promise(r => setTimeout(r, 80));
+  fadeEl.style.opacity = 0; loading = false;
 }
 let started = false;
 // pointer lock where the host allows it; drag-to-look always works (the claude.ai frame refuses pointer lock)
@@ -442,14 +614,23 @@ requestAnimationFrame(loop);
 // background tabs/panes pause rAF; keep the game state (and test drivers) moving at a low rate
 setInterval(() => { const n = performance.now(); if (n - last > 300) frame(n); }, 150);
 window.__S = () => ({
-  note: S.note, curtain: S.curtain, tin: S.tin, key: S.key, drawer: S.drawer, polaroid: S.polaroid, done: S.done,
+  note: S.note, curtain: S.curtain, tin: S.tin, key: S.key, drawer: S.drawer, polaroid: S.polaroid,
+  postcard: S.postcard, lockOpen: S.lockOpen, wrong: S.wrong, roofKey: S.roofKey, done: S.done,
   lamp: S.kLamp, pos: { x: P.x, y: -P.z }, label: (focus && !overlay && focus.label) ? focus.label() : '',
-  x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready,
+  x: P.x, z: P.z, yaw: P.yaw, started, scene: sceneName, ready, loading,
 });
-if (/#test/.test(location.hash)) window.__tp = (x, y, yaw) => {
-  const p = B(x, y, 0); P.x = p.x; P.z = p.z; if (yaw != null) P.yaw = yaw; stepAcc = 0;
-  camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
-};
+if (/#test/.test(location.hash)) {
+  window.__tp = (x, y, yaw, pitch) => {
+    const p = B(x, y, 0); P.x = p.x; P.z = p.z; if (yaw != null) P.yaw = yaw; if (pitch != null) P.pitch = pitch; stepAcc = 0;
+    camera.position.set(P.x, P.eye, P.z); camera.rotation.set(P.pitch, P.yaw, 0, 'YXZ');
+  };
+  window.__code = (a, b, c) => {
+    lockDigits[0] = ((+a || 0) % 10 + 10) % 10;
+    lockDigits[1] = ((+b || 0) % 10 + 10) % 10;
+    lockDigits[2] = ((+c || 0) % 10 + 10) % 10;
+    drawLock();
+  };
+}
 </script>
 </body>
 </html>

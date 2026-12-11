@@ -24,6 +24,8 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUNSET = os.path.dirname(HERE)
 REPO = os.path.dirname(SUNSET)
+sys.path.insert(0, HERE)
+import light_recipe as LR
 PREV = (argv[0] if os.path.isabs(argv[0]) else os.path.join(SUNSET, argv[0])) if argv else None
 SAMPLES = int(argv[1]) if len(argv) > 1 else 64
 PH = os.path.join(REPO, "assets", "polyhaven", "models")
@@ -203,7 +205,7 @@ M_WOOD_WR = pbr("wood_wardrobe", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, u
 M_WOOD_WR_BOX = pbr("wood_wardrobe_box", TEX_WOOD, 0.95, (0.55, 0.54, 0.54), bump=0.7, sat=0.55)
 M_PLY = pbr("wood_ply", TEX_PLY, 1.0, (0.80, 0.68, 0.54), bump=0.55)
 M_WOOD_NS = pbr("wood_nightstand", TEX_WOOD, 1.2, (0.58, 0.56, 0.54), bump=0.65, sat=0.55)
-M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.58, 0.57, 0.56), bump=0.7, sat=0.55)
+M_SHELF = pbr("wood_shelf", TEX_WOOD, 1.1, (0.58, 0.57, 0.56), bump=0.7, sat=0.35)
 
 # Fabrics (all mean linear brightness >= 0.13, distinct from wall texture)
 M_CURTAIN = pbr("curtain_linen", TEX_LINEN, 3.0, tint_for(TEX_LINEN, (0.42, 0.35, 0.26)), rough_mul=1.1, bump=0.5, use_uv=True)
@@ -748,6 +750,12 @@ for o in cu_objs:
     if o is not cu_src and o.name in bpy.data.objects:
         bpy.data.objects.remove(o)
 
+# Soft sine folds down every panel (both closed and open states) so they read as hanging cloth,
+# not flat cardboard: ~4 cm amplitude, 15 cm period, deepening a little toward the hem.
+CURT_WAVE_HEAD_AMP = 0.028
+CURT_WAVE_HEM_GAIN = 0.020
+CURT_WAVE_PERIOD = 0.15
+
 def make_curtain_panel(src_obj, name, x_a, x_b, y_rod, z_bot, z_top, depth_scale, mirror=False):
     me = src_obj.data.copy()
     o = link(bpy.data.objects.new(name, me))
@@ -772,6 +780,8 @@ def make_curtain_panel(src_obj, name, x_a, x_b, y_rod, z_bot, z_top, depth_scale
             y_off = 0.0
         ny = y_rod + v.co.x * eff_scale + y_off
         nz = z_bot + tz * (z_top - z_bot)
+        amp = CURT_WAVE_HEAD_AMP + CURT_WAVE_HEM_GAIN * (1.0 - tz)
+        ny += amp * math.sin(2.0 * math.pi * nx / CURT_WAVE_PERIOD)
         v.co = Vector((nx, ny, nz))
     me.update()
     if mirror:
@@ -1110,7 +1120,7 @@ SC.world = w
 w.use_nodes = True
 wn, wlk = w.node_tree.nodes, w.node_tree.links
 bg = wn["Background"]
-bg.inputs["Strength"].default_value = 0.6
+bg.inputs["Strength"].default_value = LR.WORLD_STRENGTH
 wtc = wn.new("ShaderNodeTexCoord")
 wsep = wn.new("ShaderNodeSeparateXYZ")
 wmap = wn.new("ShaderNodeMapRange")
@@ -1137,23 +1147,24 @@ wlk.new(wsep.outputs["Z"], wmap.inputs["Value"])
 wlk.new(wmap.outputs["Result"], wramp.inputs["Fac"])
 wlk.new(wramp.outputs["Color"], bg.inputs["Color"])
 
-# Sun light: elevation ~10 deg, dir (-0.40, 4.78, -0.84) normalized -> hits front shelf tin_box
+# Sun light: golden-hour elevation/azimuth from tools/light_recipe.py (shared by every scene).
+# 10 deg: open curtains put the sun patch on the shelf tin box (puzzle); the gap sliver crosses the bed edge.
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
 link(sun)
-sun.data.energy = 6.0
-sun.data.color = (1.0, 0.62, 0.32)
-sun.data.angle = 0.03
-dv = Vector((-0.40, 4.78, -0.84)).normalized()
+sun.data.energy = LR.SUN_ENERGY
+sun.data.color = LR.SUN_COLOR
+sun.data.angle = LR.SUN_ANGLE
+dv = Vector(LR.sun_direction()).normalized()
 sun.rotation_euler = (-dv).to_track_quat("Z", "Y").to_euler()
 
-# Window interior area fill light (simulates soft warm-pink light filtering through closed curtains)
+# Window interior area fill light (soft warm-pink light filtering through the curtains)
 sf = bpy.data.objects.new("sky_fill", bpy.data.lights.new("sky_fill", "AREA"))
 link(sf)
-sf.data.energy = 60.0
-sf.data.color = (1.0, 0.72, 0.62)
+sf.data.energy = LR.SKY_FILL_ENERGY
+sf.data.color = LR.SKY_FILL_COLOR
 sf.data.shape = "RECTANGLE"
-sf.data.size = 1.55
-sf.data.size_y = 1.35
+sf.data.size = LR.SKY_FILL_SIZE[0]
+sf.data.size_y = LR.SKY_FILL_SIZE[1]
 sf.location = (-0.20, 0.25, 1.50)
 sf.rotation_euler = (math.pi / 2.0, 0.0, 0.0)  # local -Z points along +Y into the room
 
@@ -1161,7 +1172,11 @@ bpy.context.view_layer.update()
 sun_dir = (sun.matrix_world.to_quaternion() @ Vector((0, 0, -1))).normalized()
 t_hit = (4.78 - 0.05) / sun_dir.y
 p_hit = Vector((-0.2, 0.05, 1.5)) + sun_dir * t_hit
-print(f"[light] sun dir={tuple(round(v, 4) for v in sun_dir)} front-wall hit=({p_hit.x:.3f}, {p_hit.y:.3f}, {p_hit.z:.3f})", flush=True)
+gap0 = Vector((0.30, 0.05, 1.5))
+gap_bed = gap0 + sun_dir * ((gap0.z - 0.60) / -sun_dir.z)
+gap_floor = gap0 + sun_dir * (gap0.z / -sun_dir.z)
+print(f"[light] sun dir={tuple(round(v, 4) for v in sun_dir)} front-wall hit=({p_hit.x:.3f}, {p_hit.y:.3f}, {p_hit.z:.3f}) "
+      f"gap->bed=({gap_bed.x:.3f}, {gap_bed.y:.3f}) gap->floor=({gap_floor.x:.3f}, {gap_floor.y:.3f})", flush=True)
 
 # ---------------------------------------------------------------- 11. Render settings & save
 SC.render.engine = "CYCLES"
