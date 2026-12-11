@@ -48,7 +48,18 @@ SCENES = {"attic": {"DYNAMIC": {"treasure_chest_lid", "int_trapdoor", "int_trapr
                               "potted_plant_01_pot": .5, "curtain_open": .8, "curtain_closed": .8,
                               "desk_lamp_arm_01": .3, "wicker_basket_01": .3, "WoodenChair_01": .4, "alarm_clock_01": .3,
                               "cardboard_box_01": .25},
-                      "DEC_PREFIX": {"wardrobe_coat_": .3, "book_encyclopedia_set_01_": .3}, "DEC_SUFFIX": True}}
+                      "DEC_PREFIX": {"wardrobe_coat_": .3, "book_encyclopedia_set_01_": .3}, "DEC_SUFFIX": True},
+          "living": {"LAYERS": {"moon": {"lights": ["sky_fill", "sun"], "world": True, "hide": []},
+                                "lamp": {"lights": ["living_lamp"], "world": False, "hide": []}},
+                     "OPEN": {"tv_door": -1.7453},
+                     "ROOM": (-2.5, 2.5, 0, 6.0, 0, 2.6),  # x0, x1, y0, y1, z0, z1
+                     "DYNAMIC": {"tv_door"},
+                     "SPLIT": ["tv_door"],
+                     "DEC": {"potted_plant_01_leaves": .15, "potted_plant_01_pebbles": .05, "potted_plant_01_stem": .5,
+                             "potted_plant_01_pot": .5, "potted_plant_02_leaves": .15,
+                             "potted_plant_04_plant": .15, "potted_plant_04_ground": .2, "potted_plant_04_dirt": .1,
+                             "potted_plant_04_pot": .35, "cardboard_box_01": .25, "ceramic_vase_01": .5},
+                     "DEC_SUFFIX": True}}
 CFG = SCENES[SCENE]
 LAMP_NAME = "lamp_light"
 def default_layers():
